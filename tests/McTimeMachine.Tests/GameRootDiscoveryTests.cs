@@ -12,6 +12,7 @@ internal static class GameRootDiscoveryTests
         TestLauncherRootMultiAndSingleVersionDetection();
         TestParseHmclAndOfficialConfigs();
         TestClassifyLauncherAndVersion();
+        TestRejectNonMinecraftFalsePositives();
     }
 
     private static void CreateDummyWorld(string gameRoot, string worldName)
@@ -182,5 +183,50 @@ internal static class GameRootDiscoveryTests
         var (l3, v3, _) = GameRootDiscovery.ClassifyLauncherAndVersion(@"C:\Users\u\curseforge\minecraft\Instances\ModdedPack");
         TestAssert.Equal("CurseForge", l3, "Should classify CurseForge path");
         TestAssert.Equal("ModdedPack", v3, "Should extract CurseForge instance name");
+    }
+
+    private static void TestRejectNonMinecraftFalsePositives()
+    {
+        var temp = TestHelpers.CreateTempDir("disc_fp_reject");
+        try
+        {
+            // Non-MC apps with saves/, config/, logs/, non-MC files
+            foreach (var appName in new[] { "Cisco Packet Tracer 9.0.1", "Sid Meier's Civilization VI", "WarThunder", "WallWorld" })
+            {
+                var appDir = Path.Combine(temp, "Apps", appName);
+                Directory.CreateDirectory(Path.Combine(appDir, "saves"));
+                Directory.CreateDirectory(Path.Combine(appDir, "config"));
+                Directory.CreateDirectory(Path.Combine(appDir, "logs"));
+                File.WriteAllText(Path.Combine(appDir, "saves", "project1.pkt"), "non-mc-save");
+
+                TestAssert.False(GameRootDiscovery.IsValidGameRoot(appDir), $"Non-MC directory '{appName}' must NOT be recognized");
+            }
+
+            var nearbyFake = GameRootDiscovery.DetectNearbyContext(Path.Combine(temp, "Apps"), Path.Combine(temp, "Apps"));
+            TestAssert.Equal(null, nearbyFake.DirectRoot, "Non-MC parent directory must have DirectRoot == null");
+            TestAssert.Equal(0, nearbyFake.LauncherRoots.Count, "Non-MC parent directory must not discover fake apps");
+
+            // Genuine empty-saves MC 1.2.2 (options.txt + texturepacks + saves)
+            var mc122 = Path.Combine(temp, "RealMC", "Old122");
+            Directory.CreateDirectory(Path.Combine(mc122, "saves"));
+            Directory.CreateDirectory(Path.Combine(mc122, "texturepacks"));
+            File.WriteAllText(Path.Combine(mc122, "options.txt"), "music:1.0\n");
+            TestAssert.True(GameRootDiscovery.IsValidGameRoot(mc122), "MC 1.2.2 with options.txt must be recognized even with 0 worlds");
+
+            // Genuine empty-saves MC 1.20.4 (options.txt + saves)
+            var mc1204 = Path.Combine(temp, "RealMC", "Modern1204");
+            Directory.CreateDirectory(Path.Combine(mc1204, "saves"));
+            File.WriteAllText(Path.Combine(mc1204, "options.txt"), "version:3700\n");
+            TestAssert.True(GameRootDiscovery.IsValidGameRoot(mc1204), "MC 1.20.4 with options.txt must be recognized even with 0 worlds");
+
+            // Genuine empty-saves version-isolated (PCL\.minecraft\versions\1.21-Empty\saves)
+            var mcIsolated = Path.Combine(temp, "RealMC", "PCL", ".minecraft", "versions", "1.21-Empty");
+            Directory.CreateDirectory(Path.Combine(mcIsolated, "saves"));
+            TestAssert.True(GameRootDiscovery.IsValidGameRoot(mcIsolated), "Version-isolated .minecraft\\versions\\<ver> must be recognized even with 0 worlds");
+        }
+        finally
+        {
+            TestHelpers.SafeDeleteDir(temp);
+        }
     }
 }

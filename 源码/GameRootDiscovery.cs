@@ -63,14 +63,139 @@ public static class GameRootDiscovery
         return false;
     }
 
-    public static bool IsValidGameRoot(string path)
+    private static readonly string[] McMarkerFiles =
+    {
+        "options.txt", "servers.dat", "servers.dat_old", "usercache.json", "usernamecache.json",
+        "launcher_profiles.json", "optionsof.txt", "optionsshaders.txt", "lastlogin"
+    };
+
+    private static readonly string[] McMarkerDirs =
+    {
+        "resourcepacks", "texturepacks", "shaderpacks", "mods", "coremods",
+        "journeymap", "xaero", "crash-reports", "schematics", "datapacks"
+    };
+
+    public static bool HasMinecraftFingerprint(string rootPath)
+    {
+        if (string.IsNullOrWhiteSpace(rootPath)) return false;
+        try
+        {
+            var full = Path.GetFullPath(rootPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var savesDir = Path.Combine(full, "saves");
+            if (!Directory.Exists(savesDir)) return false;
+
+            // 1. Real MC save present (saves\<world>\level.dat with GZip 1F 8B or NBT Compound 0A header)
+            try
+            {
+                Span<byte> hdr = stackalloc byte[2];
+                foreach (var dir in Directory.EnumerateDirectories(savesDir))
+                {
+                    var wName = Path.GetFileName(dir);
+                    if (string.IsNullOrEmpty(wName) || wName.Equals("NEI", StringComparison.OrdinalIgnoreCase) || wName.StartsWith('.'))
+                        continue;
+                    var levelDat = Path.Combine(dir, "level.dat");
+                    if (!File.Exists(levelDat)) continue;
+                    var fi = new FileInfo(levelDat);
+                    if (fi.Length < 2) continue;
+                    using var fs = new FileStream(levelDat, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    if (fs.Read(hdr) >= 2 && ((hdr[0] == 0x1F && hdr[1] == 0x8B) || hdr[0] == 0x0A))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch { }
+
+            // 2. Explicit MC directory / launcher version-isolation structure
+            var dirName = Path.GetFileName(full);
+            var parentDir = Path.GetDirectoryName(full);
+            var parentName = string.IsNullOrEmpty(parentDir) ? string.Empty : Path.GetFileName(parentDir);
+
+            if (dirName.Equals(".minecraft", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            if (dirName.Equals("minecraft", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(parentDir) &&
+                (File.Exists(Path.Combine(parentDir, "instance.cfg")) ||
+                 File.Exists(Path.Combine(parentDir, "mmc-pack.json")) ||
+                 File.Exists(Path.Combine(full, "profile.json"))))
+            {
+                return true;
+            }
+            if (parentName.Equals("versions", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(parentDir))
+            {
+                var grandParent = Path.GetDirectoryName(parentDir);
+                if (!string.IsNullOrEmpty(grandParent))
+                {
+                    var gpName = Path.GetFileName(grandParent);
+                    var greatGrand = Path.GetDirectoryName(grandParent);
+                    if (gpName.Equals(".minecraft", StringComparison.OrdinalIgnoreCase) ||
+                        File.Exists(Path.Combine(grandParent, "launcher_profiles.json")) ||
+                        Directory.Exists(Path.Combine(grandParent, "PCL")) ||
+                        File.Exists(Path.Combine(grandParent, "hmcl.json")) ||
+                        (!string.IsNullOrEmpty(greatGrand) &&
+                         (Directory.Exists(Path.Combine(greatGrand, "PCL")) ||
+                          File.Exists(Path.Combine(greatGrand, "hmcl.json")))))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            if ((File.Exists(Path.Combine(full, "profile.json")) ||
+                 File.Exists(Path.Combine(full, "minecraftinstance.json")) ||
+                 File.Exists(Path.Combine(full, "instance.cfg")) ||
+                 File.Exists(Path.Combine(full, "mmc-pack.json"))) &&
+                (full.Contains("PrismLauncher", StringComparison.OrdinalIgnoreCase) ||
+                 full.Contains("MultiMC", StringComparison.OrdinalIgnoreCase) ||
+                 full.Contains("Modrinth", StringComparison.OrdinalIgnoreCase) ||
+                 full.Contains("theseus", StringComparison.OrdinalIgnoreCase) ||
+                 full.Contains("curseforge", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+
+            // 3. MC-specific config / version files
+            foreach (var markerFile in McMarkerFiles)
+            {
+                if (File.Exists(Path.Combine(full, markerFile))) return true;
+            }
+            if (File.Exists(Path.Combine(full, "bin", "minecraft.jar"))) return true;
+            if (!string.IsNullOrEmpty(dirName) &&
+                File.Exists(Path.Combine(full, dirName + ".json")) &&
+                File.Exists(Path.Combine(full, dirName + ".jar")))
+            {
+                return true;
+            }
+
+            // 4. At least 2 MC-specific subdirectories (excludes generic logs/config/data)
+            var dirHits = 0;
+            foreach (var markerDir in McMarkerDirs)
+            {
+                if (Directory.Exists(Path.Combine(full, markerDir)))
+                {
+                    dirHits++;
+                    if (dirHits >= 2) return true;
+                }
+            }
+
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool IsValidGameRoot(string path, bool requireMcFingerprint = true)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
         try
         {
             var full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             if (IsInsideBackupContainer(full)) return false;
-            return Directory.Exists(Path.Combine(full, "saves"));
+            if (!Directory.Exists(Path.Combine(full, "saves"))) return false;
+            return !requireMcFingerprint || HasMinecraftFingerprint(full);
         }
         catch
         {
@@ -370,18 +495,19 @@ public static class GameRootDiscovery
                 var expanded = Environment.ExpandEnvironmentVariables(candidatePath.Trim().Trim('"'));
                 if (!Path.IsPathRooted(expanded)) return;
                 var full = Path.GetFullPath(expanded).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                if (!IsValidGameRoot(full))
+                var requireFp = string.IsNullOrWhiteSpace(hintLauncher);
+                if (!IsValidGameRoot(full, requireFp))
                 {
                     foreach (var sub in new[] { "minecraft", ".minecraft" })
                     {
                         var nested = Path.Combine(full, sub);
-                        if (IsValidGameRoot(nested))
+                        if (IsValidGameRoot(nested, requireFp))
                         {
                             full = nested;
                             break;
                         }
                     }
-                    if (!IsValidGameRoot(full)) return;
+                    if (!IsValidGameRoot(full, requireFp)) return;
                 }
 
                 if (map.TryGetValue(full, out var existing))
@@ -563,7 +689,12 @@ public static class GameRootDiscovery
         }
 
         var verChild = Path.Combine(dirPath, "versions");
-        if (Directory.Exists(verChild))
+        if (Directory.Exists(verChild) &&
+            (Path.GetFileName(dirPath).Equals(".minecraft", StringComparison.OrdinalIgnoreCase) ||
+             HasMinecraftFingerprint(dirPath) ||
+             Directory.Exists(Path.Combine(dirPath, "PCL")) ||
+             File.Exists(Path.Combine(dirPath, "launcher_profiles.json")) ||
+             File.Exists(Path.Combine(dirPath, "hmcl.json"))))
         {
             tryAddVersions(verChild, null, false);
         }

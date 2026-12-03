@@ -1725,7 +1725,7 @@ public static class Program
                         continue;
                     }
 
-                    var hasSaves = Directory.Exists(Path.Combine(sub, "saves"));
+                    var hasSaves = GameRootDiscovery.IsValidGameRoot(sub, requireMcFingerprint: true);
                     var worldCount = hasSaves ? CountLiveWorldsQuick(sub) : 0;
                     var hasNestedMc = Directory.Exists(Path.Combine(sub, "minecraft", "saves")) ||
                                       Directory.Exists(Path.Combine(sub, ".minecraft", "saves")) ||
