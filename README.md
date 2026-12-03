@@ -4,8 +4,8 @@ Minecraft Java 版单人存档的备份与恢复工具，支持 1.2.2 ~ 1.21+ �
 
 ## Download
 
-- **国内直连下载（推荐）**：[MinecraftTimeMachine-latest.exe](https://app.layudown.cn/mc-time-machine/MinecraftTimeMachine-latest.exe)
-- **GitHub 备用下载**：前往 [Releases](../../releases) 下载 `Minecraft时光机.exe`
+- **国内直连**：[MinecraftTimeMachine-latest.exe](https://app.layudown.cn/mc-time-machine/MinecraftTimeMachine-latest.exe)
+- **GitHub**：前往 [Releases](../../releases) 下载 `Minecraft时光机.exe`
 
 Windows 10/11 64 位，无需安装 .NET；程序内置「检查更新」，支持一键校验 SHA-256 并自动更新到最新版。
 
@@ -25,7 +25,7 @@ Windows 10/11 64 位，无需安装 .NET；程序内置「检查更新」，支�
 2. 也可放在任意位置，通过按启动器分类的可折叠面板一键选择或指定目录。
 3. 目录配置冲突时，使用设置中的「一键重置目录」，或生成重置快捷方式（`--reset-config`）。
 
-默认备份位置：各游戏实例下的 `MinecraftBackups/`（多版本间严格独立，互不混用）。
+默认备份位置：各游戏实例下的 `MinecraftBackups/`（多版本间独立，互不混用）。
 
 ## 兼容性
 
