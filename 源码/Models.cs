@@ -126,7 +126,9 @@ public sealed record OverviewResponse(
     JobState? ActiveJob,
     AutoBackupStatus AutoBackup,
     StorageComparisonInfo? StorageStats = null,
-    string? RecoveryNotice = null
+    string? RecoveryNotice = null,
+    List<DetectedRootInfo>? NearbyRoots = null,
+    string? AppVersion = null
 );
 
 public sealed class JobState
@@ -188,7 +190,8 @@ public sealed record IntegrityCheckConfig(
 
 public sealed record SilentDaemonConfig(
     bool RunAtStartup = false,
-    bool AutoTrackConfiguredRoots = true
+    bool AutoTrackConfiguredRoots = true,
+    bool AutoBackupDetectedRoots = true
 );
 
 public sealed record SilentDaemonStatus(
@@ -196,7 +199,8 @@ public sealed record SilentDaemonStatus(
     bool AutoTrackConfiguredRoots,
     bool IsDaemonActive,
     string ExePath,
-    string WatchOnceCommand
+    string WatchOnceCommand,
+    bool AutoBackupDetectedRoots = true
 );
 
 public sealed record AppConfig(
@@ -205,10 +209,20 @@ public sealed record AppConfig(
     Dictionary<string, AutoBackupConfig>? AutoBackupByRoot = null,
     IntegrityCheckConfig? IntegrityCheck = null,
     Dictionary<string, string>? PrimaryBackupDirByRoot = null,
-    SilentDaemonConfig? SilentDaemon = null
+    SilentDaemonConfig? SilentDaemon = null,
+    string? UpdateFeedUrl = null
 );
 
-public sealed record DetectedRootInfo(string Path, string Label, int WorldCount);
+public sealed record DetectedRootInfo(
+    string Path,
+    string Label,
+    int WorldCount,
+    string Launcher = "其他目录",
+    string VersionName = "",
+    List<string>? WorldNames = null,
+    DateTimeOffset? LastPlayedAt = null,
+    bool IsNearby = false
+);
 
 public sealed record FsDriveInfo(string Path, string Label);
 
@@ -310,4 +324,36 @@ public sealed record RestorePreflightResponse(
     List<RestorePreflightDriveInfo> DriveChecks,
     List<string> Errors,
     List<string> Warnings
+);
+
+public sealed record UpdateManifest(
+    string Version,
+    string? PublishedAt,
+    string? Changelog,
+    string DownloadUrl,
+    List<string>? MirrorUrls,
+    string? Sha256,
+    long? SizeBytes = null
+);
+
+public sealed record UpdateCheckResponse(
+    string CurrentVersion,
+    bool HasUpdate,
+    string? LatestVersion,
+    string? PublishedAt,
+    string? Changelog,
+    string? DownloadUrl,
+    List<string>? MirrorUrls,
+    string? Sha256,
+    long? SizeBytes,
+    string Source,
+    string? Error = null
+);
+
+public sealed record UpdateApplyStatus(
+    string Status,
+    int Percent,
+    string Message,
+    string? TargetVersion = null,
+    string? Error = null
 );

@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Minecraft时光机</AssemblyName>
     <RootNamespace>GtnhBackupManager</RootNamespace>
-    <Version>3.0.0</Version>
+    <Version>3.1.0</Version>
     <Product>Minecraft时光机</Product>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>

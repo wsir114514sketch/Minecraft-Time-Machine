@@ -48,9 +48,23 @@ public static class Program
         }
     }
 
+    private static readonly object DiscoverCacheLock = new();
+    private static List<DetectedRootInfo>? _discoverCache;
+    private static DateTimeOffset _discoverCacheAt = DateTimeOffset.MinValue;
+    private static NearbyDetectionResult? _nearbyCache;
+    private static DateTimeOffset _nearbyCacheAt = DateTimeOffset.MinValue;
+
     public static async Task Main(string[] args)
     {
         try { Console.OutputEncoding = Encoding.UTF8; } catch { }
+
+        if (args.Any(a => a.Equals("--version", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine(AppUpdateService.CurrentVersion);
+            return;
+        }
+
+        AppUpdateService.CleanupOldBinaryOnStartup();
 
         var (explicitRoot, port, noBrowser, silent, watchOnce, resetConfig) = ParseArgs(args);
         if (resetConfig)
@@ -58,6 +72,7 @@ public static class Program
             ClearSavedConfigs();
         }
         var holder = new WorkspaceHolder();
+        var updateService = new AppUpdateService();
 
         var initial = ResolveInitialWorkspace(explicitRoot);
         if (initial != null)
@@ -72,7 +87,7 @@ public static class Program
             using var metricsService = new SystemMetricsService();
             using var exitCts = new CancellationTokenSource();
             metricsService.Start(exitCts.Token);
-            var app = BuildWebApp(holder, metricsService, port, () => exitCts.Cancel(), () => { }, isDaemonActive: false);
+            var app = BuildWebApp(holder, metricsService, updateService, port, () => exitCts.Cancel(), () => { }, isDaemonActive: false, isSilentMode: silent);
             await app.StartAsync();
 
             var server = app.Services.GetRequiredService<IServer>();
@@ -164,6 +179,7 @@ public static class Program
                         var webApp = BuildWebApp(
                             holder,
                             metricsService,
+                            updateService,
                             0,
                             onRequestAppExit: () => appCts.Cancel(),
                             onRequestHideUi: () => _ = Task.Run(async () =>
@@ -171,7 +187,8 @@ public static class Program
                                 await Task.Delay(250);
                                 await StopWebOnlyAsync();
                             }),
-                            isDaemonActive: !watchOnce);
+                            isDaemonActive: !watchOnce,
+                            isSilentMode: silent);
                         await webApp.StartAsync(appCts.Token);
                         var server = webApp.Services.GetRequiredService<IServer>();
                         activeUrl = server.Features.Get<IServerAddressesFeature>()?.Addresses?.FirstOrDefault() ?? "http://127.0.0.1:0";
@@ -335,13 +352,25 @@ public static class Program
                                         !cur.Service.HasActiveJob() &&
                                         (watchOnce || daemonCfg.AutoTrackConfiguredRoots));
 
-                    if (shouldSwitch && (watchOnce || IsKnownOrAutoEnabledRoot(cfg, runningRoot)))
+                    if (shouldSwitch && (watchOnce || daemonCfg.AutoBackupDetectedRoots || IsKnownOrAutoEnabledRoot(cfg, runningRoot)))
                     {
                         SwitchWorkspaceToRoot(holder, runningRoot);
                         if (watchOnce)
                         {
-                            holder.Current?.Scheduler.EnableSessionWatchMode();
                             initialExitCount = holder.Current?.Scheduler.ExitBackupCompletedCount ?? 0;
+                        }
+                    }
+
+                    var active = holder.Current;
+                    if (active != null && (watchOnce || ShouldAutoWatchDetectedRoot(cfg, daemonCfg, runningRoot)))
+                    {
+                        if (!active.Scheduler.GetStatus().Enabled)
+                        {
+                            active.Scheduler.EnableSessionWatchMode();
+                        }
+                        if (watchOnce && initialExitCount == 0)
+                        {
+                            initialExitCount = active.Scheduler.ExitBackupCompletedCount;
                         }
                     }
                 }
@@ -396,8 +425,9 @@ public static class Program
         if (!string.IsNullOrWhiteSpace(cfg?.GtnhRoot)) list.Add(cfg.GtnhRoot);
         if (cfg?.AutoBackupByRoot != null) list.AddRange(cfg.AutoBackupByRoot.Keys);
         if (cfg?.PrimaryBackupDirByRoot != null) list.AddRange(cfg.PrimaryBackupDirByRoot.Keys);
-        var nearby = AutoDetectNearbyRoot();
-        if (nearby != null) list.Add(nearby);
+        var nearby = GetNearbyContextCached(false);
+        if (nearby.DirectRoot != null) list.Add(nearby.DirectRoot);
+        list.AddRange(nearby.LauncherRoots.Select(r => r.Path));
         return list.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
@@ -415,17 +445,42 @@ public static class Program
                 }
             }
         }
-        var nearby = AutoDetectNearbyRoot();
-        return nearby != null && nearby.Equals(norm, StringComparison.OrdinalIgnoreCase);
+        var nearby = GetNearbyContextCached(false);
+        if (nearby.DirectRoot != null && nearby.DirectRoot.Equals(norm, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        return nearby.LauncherRoots.Any(r => r.Path.Equals(norm, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool ShouldAutoWatchDetectedRoot(AppConfig? cfg, SilentDaemonConfig daemonCfg, string root)
+    {
+        var norm = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (cfg?.AutoBackupByRoot != null)
+        {
+            foreach (var kv in cfg.AutoBackupByRoot)
+            {
+                if (kv.Key.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    .Equals(norm, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Respect explicit user disable on this root
+                    if (!kv.Value.Enabled) return false;
+                    return true;
+                }
+            }
+        }
+        return daemonCfg.AutoBackupDetectedRoots;
     }
 
     private static WebApplication BuildWebApp(
         WorkspaceHolder holder,
         SystemMetricsService metricsService,
+        AppUpdateService updateService,
         int port,
         Action onRequestAppExit,
         Action onRequestHideUi,
-        bool isDaemonActive)
+        bool isDaemonActive,
+        bool isSilentMode)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -444,6 +499,9 @@ public static class Program
 
         app.MapGet("/api/overview", (HttpRequest req) =>
         {
+            var forceRefresh = req.Query.ContainsKey("refresh");
+            var nearbyCtx = GetNearbyContextCached(forceRefresh);
+            var nearbyRoots = nearbyCtx.LauncherRoots;
             var ws = holder.Current;
             if (ws == null)
             {
@@ -459,11 +517,14 @@ public static class Program
                     new List<LiveWorldInfo>(),
                     new List<BackupEntryInfo>(),
                     null,
-                    new AutoBackupStatus(false, 15, 12, true, "skip", null, "未配置", null)
+                    new AutoBackupStatus(false, 15, 12, true, "skip", null, "未配置", null),
+                    null,
+                    null,
+                    nearbyRoots,
+                    AppUpdateService.CurrentVersion
                 ), ApiJsonOpts);
             }
 
-            var forceRefresh = req.Query.ContainsKey("refresh");
             var gameStatus = ws.GameGuard.Check(forceRefresh);
             var liveWorlds = ws.Scanner.ScanLiveWorlds();
             var backups = ws.Integrity.EnrichWithIntegrityStatus(ws.Scanner.ScanBackups());
@@ -499,7 +560,9 @@ public static class Program
                 ws.Service.GetActiveJob(),
                 ws.Scheduler.GetStatus(),
                 storageStats,
-                ws.Service.LastRecoveryNotice
+                ws.Service.LastRecoveryNotice,
+                nearbyRoots,
+                AppUpdateService.CurrentVersion
             ), ApiJsonOpts);
         });
 
@@ -550,7 +613,7 @@ public static class Program
             }
 
             var persistedBackup = isDefaultDir ? null : resolvedBackupDir;
-            SaveConfig(new AppConfig(normalizedRoot, persistedBackup, existingCfg?.AutoBackupByRoot, existingCfg?.IntegrityCheck, backupByRoot, existingCfg?.SilentDaemon));
+            SaveConfig(new AppConfig(normalizedRoot, persistedBackup, existingCfg?.AutoBackupByRoot, existingCfg?.IntegrityCheck, backupByRoot, existingCfg?.SilentDaemon, existingCfg?.UpdateFeedUrl));
 
             return Results.Json(new
             {
@@ -572,10 +635,9 @@ public static class Program
             cur?.Scheduler.Dispose();
             cur?.Integrity.Dispose();
 
-            var nearby = AutoDetectNearbyRoot();
-            if (nearby != null)
+            var next = ResolveInitialWorkspace(null);
+            if (next != null)
             {
-                var next = CreateWorkspace(nearby, BackupScanner.ResolvePrimaryBackupDir(nearby, null));
                 next.Service.CleanupStaleTemps();
                 holder.Set(next);
                 return Results.Json(new
@@ -615,9 +677,10 @@ public static class Program
             return Results.Json(new { ok = true, shortcutPath = lnkPath }, ApiJsonOpts);
         });
 
-        app.MapGet("/api/discover-roots", () =>
+        app.MapGet("/api/discover-roots", (HttpRequest req) =>
         {
-            var roots = DiscoverGameRoots();
+            var forceRefresh = req.Query.ContainsKey("refresh");
+            var roots = DiscoverGameRoots(forceRefresh);
             return Results.Json(roots, ApiJsonOpts);
         });
 
@@ -775,7 +838,7 @@ public static class Program
                 : new Dictionary<string, AutoBackupConfig>(StringComparer.OrdinalIgnoreCase);
             map[ws.GtnhRoot.ToLowerInvariant()] = cleanCfg;
 
-            SaveConfig(new AppConfig(existingCfg?.GtnhRoot ?? ws.GtnhRoot, existingCfg?.PrimaryBackupDir, map, existingCfg?.IntegrityCheck, existingCfg?.PrimaryBackupDirByRoot, existingCfg?.SilentDaemon));
+            SaveConfig(new AppConfig(existingCfg?.GtnhRoot ?? ws.GtnhRoot, existingCfg?.PrimaryBackupDir, map, existingCfg?.IntegrityCheck, existingCfg?.PrimaryBackupDirByRoot, existingCfg?.SilentDaemon, existingCfg?.UpdateFeedUrl));
             return Results.Json(new { ok = true, autoBackup = status }, ApiJsonOpts);
         });
 
@@ -984,14 +1047,16 @@ public static class Program
             var cfg = LoadConfig();
             var dCfg = cfg?.SilentDaemon ?? new SilentDaemonConfig();
             var exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Minecraft时光机.exe");
-            var rootArg = ws != null ? $" --root \"{ws.GtnhRoot}\"" : string.Empty;
+            var nearby = GetNearbyContextCached(false);
+            var rootArg = (nearby.LauncherRoots.Count <= 1 && ws != null) ? $" --root \"{ws.GtnhRoot}\"" : string.Empty;
             var watchCmd = $"\"{exePath}\" --silent --watch-once{rootArg}";
             return Results.Json(new SilentDaemonStatus(
                 RunAtStartup: SilentDaemonHost.GetRunAtStartupEnabled(),
                 AutoTrackConfiguredRoots: dCfg.AutoTrackConfiguredRoots,
                 IsDaemonActive: isDaemonActive,
                 ExePath: exePath,
-                WatchOnceCommand: watchCmd
+                WatchOnceCommand: watchCmd,
+                AutoBackupDetectedRoots: dCfg.AutoBackupDetectedRoots
             ), ApiJsonOpts);
         });
 
@@ -1000,15 +1065,48 @@ public static class Program
             var exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Minecraft时光机.exe");
             var ok = SilentDaemonHost.SetRunAtStartup(req.RunAtStartup, exePath);
             var curCfg = LoadConfig();
-            var clean = new SilentDaemonConfig(req.RunAtStartup, req.AutoTrackConfiguredRoots);
+            var clean = new SilentDaemonConfig(req.RunAtStartup, req.AutoTrackConfiguredRoots, req.AutoBackupDetectedRoots);
             SaveConfig(new AppConfig(
                 curCfg?.GtnhRoot ?? holder.Current?.GtnhRoot,
                 curCfg?.PrimaryBackupDir,
                 curCfg?.AutoBackupByRoot,
                 curCfg?.IntegrityCheck,
                 curCfg?.PrimaryBackupDirByRoot,
-                clean));
-            return Results.Json(new { ok, runAtStartup = SilentDaemonHost.GetRunAtStartupEnabled(), autoTrackConfiguredRoots = clean.AutoTrackConfiguredRoots }, ApiJsonOpts);
+                clean,
+                curCfg?.UpdateFeedUrl));
+            return Results.Json(new
+            {
+                ok,
+                runAtStartup = SilentDaemonHost.GetRunAtStartupEnabled(),
+                autoTrackConfiguredRoots = clean.AutoTrackConfiguredRoots,
+                autoBackupDetectedRoots = clean.AutoBackupDetectedRoots
+            }, ApiJsonOpts);
+        });
+
+        app.MapGet("/api/update/check", async (HttpRequest req, CancellationToken ct) =>
+        {
+            var force = req.Query.ContainsKey("force");
+            var cfg = LoadConfig();
+            var res = await updateService.CheckForUpdateAsync(cfg?.UpdateFeedUrl, force, null, ct);
+            return Results.Json(res, ApiJsonOpts);
+        });
+
+        app.MapGet("/api/update/status", () =>
+        {
+            return Results.Json(updateService.GetApplyStatus(), ApiJsonOpts);
+        });
+
+        app.MapPost("/api/update/apply", () =>
+        {
+            var (started, err) = updateService.StartApplyUpdate(
+                () => holder.Current?.Service.HasActiveJob() == true,
+                onRequestAppExit,
+                isSilentMode);
+            if (!started)
+            {
+                return Results.Conflict(new { error = err ?? "无法启动更新" });
+            }
+            return Results.Json(new { ok = true, status = updateService.GetApplyStatus() }, ApiJsonOpts);
         });
 
         app.MapPost("/api/daemon/hide", () =>
@@ -1062,7 +1160,7 @@ public static class Program
             updatedCfg =>
             {
                 var curCfg = LoadConfig();
-                SaveConfig(new AppConfig(curCfg?.GtnhRoot ?? gtnhRoot, curCfg?.PrimaryBackupDir, curCfg?.AutoBackupByRoot, updatedCfg, curCfg?.PrimaryBackupDirByRoot, curCfg?.SilentDaemon));
+                SaveConfig(new AppConfig(curCfg?.GtnhRoot ?? gtnhRoot, curCfg?.PrimaryBackupDir, curCfg?.AutoBackupByRoot, updatedCfg, curCfg?.PrimaryBackupDirByRoot, curCfg?.SilentDaemon, curCfg?.UpdateFeedUrl));
             });
         service.SetIntegrityService(integrity);
         var scheduler = new AutoBackupScheduler(gtnhRoot, guard, scanner, service, autoBackupConfig);
@@ -1183,7 +1281,24 @@ public static class Program
             return CreateWorkspace(normalized, safeBackup, GetAutoBackupConfigForRoot(saved, normalized), saved?.IntegrityCheck);
         }
 
-        var autoRoot = AutoDetectNearbyRoot();
+        var nearby = GetNearbyContextCached(true);
+        string? autoRoot = nearby.DirectRoot;
+        if (autoRoot == null && nearby.LauncherRoots.Count > 0)
+        {
+            // Placed in a multi-version launcher folder: prefer saved root if it belongs to this launcher,
+            // otherwise prefer a currently running version, else the most recently played version.
+            var savedNorm = !string.IsNullOrWhiteSpace(saved?.GtnhRoot) ? NormalizeGameRoot(saved.GtnhRoot) : null;
+            if (savedNorm != null && nearby.LauncherRoots.Any(r => r.Path.Equals(savedNorm, StringComparison.OrdinalIgnoreCase)))
+            {
+                autoRoot = savedNorm;
+            }
+            else
+            {
+                autoRoot = TryFindRunningRootAmong(nearby.LauncherRoots.Select(r => r.Path).ToList())
+                           ?? nearby.LauncherRoots[0].Path;
+            }
+        }
+
         if (autoRoot != null)
         {
             var safeBackup = ResolveSafeBackupDirForRoot(saved, autoRoot, null);
@@ -1204,7 +1319,7 @@ public static class Program
                     {
                         var defaultDir = BackupScanner.ResolvePrimaryBackupDir(normalized, null);
                         var persisted = string.Equals(safeBackup, defaultDir, StringComparison.OrdinalIgnoreCase) ? null : safeBackup;
-                        SaveConfig(new AppConfig(normalized, persisted, saved.AutoBackupByRoot, saved.IntegrityCheck, saved.PrimaryBackupDirByRoot, saved.SilentDaemon));
+                        SaveConfig(new AppConfig(normalized, persisted, saved.AutoBackupByRoot, saved.IntegrityCheck, saved.PrimaryBackupDirByRoot, saved.SilentDaemon, saved.UpdateFeedUrl));
                     }
                 }
                 return CreateWorkspace(normalized, safeBackup, GetAutoBackupConfigForRoot(saved, normalized), saved.IntegrityCheck);
@@ -1214,34 +1329,50 @@ public static class Program
         return null;
     }
 
-    private static string? AutoDetectNearbyRoot()
+    private static string? TryFindRunningRootAmong(List<string> candidateRoots)
     {
-        var candidates = new List<string>();
-
-        void AddSearchBase(string startDir)
+        if (candidateRoots.Count == 0) return null;
+        var procs = new List<Process>();
+        try
         {
-            var dir = new DirectoryInfo(startDir);
-            for (var i = 0; i < 4 && dir != null; i++)
+            procs.AddRange(Process.GetProcessesByName("java"));
+            procs.AddRange(Process.GetProcessesByName("javaw"));
+            foreach (var p in procs)
             {
-                candidates.Add(dir.FullName);
-                candidates.Add(Path.Combine(dir.FullName, "minecraft"));
-                candidates.Add(Path.Combine(dir.FullName, ".minecraft"));
-                dir = dir.Parent;
+                if (NativeProcessReader.TryGetProcessCommandLine(p.Id, out var cmd))
+                {
+                    var inferred = NativeProcessReader.TryInferGameRootFromCommandLine(cmd, candidateRoots);
+                    if (inferred != null) return inferred;
+                }
             }
         }
-
-        AddSearchBase(AppContext.BaseDirectory);
-        AddSearchBase(Directory.GetCurrentDirectory());
-
-        foreach (var candidate in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        catch { }
+        finally
         {
-            if (Directory.Exists(Path.Combine(candidate, "saves")))
+            foreach (var p in procs)
             {
-                return Path.GetFullPath(candidate).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                try { p.Dispose(); } catch { }
             }
         }
-
         return null;
+    }
+
+    private static NearbyDetectionResult GetNearbyContextCached(bool forceRefresh)
+    {
+        lock (DiscoverCacheLock)
+        {
+            if (!forceRefresh && _nearbyCache != null && (DateTimeOffset.UtcNow - _nearbyCacheAt) < TimeSpan.FromSeconds(5))
+            {
+                return _nearbyCache;
+            }
+        }
+        var fresh = GameRootDiscovery.DetectNearbyContext();
+        lock (DiscoverCacheLock)
+        {
+            _nearbyCache = fresh;
+            _nearbyCacheAt = DateTimeOffset.UtcNow;
+        }
+        return fresh;
     }
 
     private static string? NormalizeGameRoot(string? inputPath)
@@ -1327,150 +1458,26 @@ public static class Program
         return null;
     }
 
-    private static List<DetectedRootInfo> DiscoverGameRoots()
+    private static List<DetectedRootInfo> DiscoverGameRoots(bool forceRefresh = false)
     {
-        var candidates = new List<(string Path, string Label)>();
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-
-        void TryAddDirect(string path, string label)
+        lock (DiscoverCacheLock)
         {
-            try
+            if (!forceRefresh && _discoverCache != null && (DateTimeOffset.UtcNow - _discoverCacheAt) < TimeSpan.FromSeconds(10))
             {
-                if (Directory.Exists(Path.Combine(path, "saves")))
-                {
-                    candidates.Add((Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), label));
-                }
-            }
-            catch { }
-        }
-
-        void TryAddVersionsUnder(string versionsDir, string launcherLabel)
-        {
-            try
-            {
-                if (!Directory.Exists(versionsDir)) return;
-                foreach (var sub in Directory.EnumerateDirectories(versionsDir))
-                {
-                    TryAddDirect(sub, $"{launcherLabel} · {Path.GetFileName(sub)}");
-                }
-            }
-            catch { }
-        }
-
-        // 1. Nearby exe & current working directory
-        var nearby = AutoDetectNearbyRoot();
-        if (nearby != null)
-        {
-            TryAddDirect(nearby, $"当前所在目录 · {Path.GetFileName(nearby)}");
-        }
-
-        // 2. Standard AppData launchers
-        if (!string.IsNullOrEmpty(appData))
-        {
-            var official = Path.Combine(appData, ".minecraft");
-            TryAddDirect(official, "官方启动器 (.minecraft)");
-            TryAddVersionsUnder(Path.Combine(official, "versions"), "版本目录");
-
-            var prismInst = Path.Combine(appData, "PrismLauncher", "instances");
-            if (Directory.Exists(prismInst))
-            {
-                try
-                {
-                    foreach (var inst in Directory.EnumerateDirectories(prismInst))
-                    {
-                        var name = Path.GetFileName(inst);
-                        TryAddDirect(Path.Combine(inst, "minecraft"), $"Prism · {name}");
-                        TryAddDirect(Path.Combine(inst, ".minecraft"), $"Prism · {name}");
-                    }
-                }
-                catch { }
-            }
-
-            var mmcInst = Path.Combine(appData, "MultiMC", "instances");
-            if (Directory.Exists(mmcInst))
-            {
-                try
-                {
-                    foreach (var inst in Directory.EnumerateDirectories(mmcInst))
-                    {
-                        var name = Path.GetFileName(inst);
-                        TryAddDirect(Path.Combine(inst, "minecraft"), $"MultiMC · {name}");
-                        TryAddDirect(Path.Combine(inst, ".minecraft"), $"MultiMC · {name}");
-                    }
-                }
-                catch { }
+                return _discoverCache;
             }
         }
-
-        // 3. CurseForge default instances
-        if (!string.IsNullOrEmpty(userProfile))
+        var fresh = GameRootDiscovery.DiscoverAllGameRoots();
+        lock (DiscoverCacheLock)
         {
-            var cf = Path.Combine(userProfile, "curseforge", "minecraft", "Instances");
-            TryAddVersionsUnder(cf, "CurseForge");
+            _discoverCache = fresh;
+            _discoverCacheAt = DateTimeOffset.UtcNow;
         }
-
-        // 4. Shallow fixed-drive scan for PCL / HMCL / portable .minecraft
-        try
-        {
-            foreach (var drive in DriveInfo.GetDrives())
-            {
-                if (!drive.IsReady || drive.DriveType != DriveType.Fixed) continue;
-                var root = drive.RootDirectory.FullName;
-
-                TryAddDirect(Path.Combine(root, ".minecraft"), $"驱动器 {root.TrimEnd('\\')} (.minecraft)");
-                TryAddVersionsUnder(Path.Combine(root, ".minecraft", "versions"), "版本目录");
-
-                foreach (var container in new[] { "PCL", "HMCL", "Minecraft", "MC", "Game", "Games" })
-                {
-                    var baseDir = Path.Combine(root, container);
-                    if (!Directory.Exists(baseDir)) continue;
-
-                    TryAddDirect(Path.Combine(baseDir, ".minecraft"), $"{container} (.minecraft)");
-                    TryAddVersionsUnder(Path.Combine(baseDir, ".minecraft", "versions"), container);
-                    TryAddVersionsUnder(Path.Combine(baseDir, "PCL", ".minecraft", "versions"), "PCL");
-                    TryAddVersionsUnder(Path.Combine(baseDir, "HMCL", ".minecraft", "versions"), "HMCL");
-                }
-            }
-        }
-        catch { }
-
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var results = new List<DetectedRootInfo>();
-
-        foreach (var (path, label) in candidates)
-        {
-            if (!seen.Add(path)) continue;
-            var worldCount = CountLiveWorldsQuick(path);
-            results.Add(new DetectedRootInfo(path, label, worldCount));
-        }
-
-        return results
-            .OrderByDescending(r => r.WorldCount)
-            .ThenBy(r => r.Label, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        return fresh;
     }
 
-    private static int CountLiveWorldsQuick(string rootPath)
-    {
-        try
-        {
-            var savesDir = Path.Combine(rootPath, "saves");
-            if (!Directory.Exists(savesDir)) return 0;
-            var count = 0;
-            foreach (var dir in Directory.EnumerateDirectories(savesDir))
-            {
-                var name = Path.GetFileName(dir);
-                if (name.Equals("NEI", StringComparison.OrdinalIgnoreCase) || name.StartsWith('.')) continue;
-                if (File.Exists(Path.Combine(dir, "level.dat"))) count++;
-            }
-            return count;
-        }
-        catch
-        {
-            return 0;
-        }
-    }
+    private static int CountLiveWorldsQuick(string rootPath) =>
+        GameRootDiscovery.QuickInspectRoot(rootPath).WorldCount;
 
     private static void SaveConfig(AppConfig config)
     {

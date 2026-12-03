@@ -8,7 +8,9 @@ var suites = new (string Name, Action Run)[]
     ("WorldPreviewTests", WorldPreviewTests.RunAll),
     ("BackupDiffTests", BackupDiffTests.RunAll),
     ("BackupDirBindingTests", BackupDirBindingTests.RunAll),
-    ("SilentDaemonTests", SilentDaemonTests.RunAll)
+    ("SilentDaemonTests", SilentDaemonTests.RunAll),
+    ("GameRootDiscoveryTests", GameRootDiscoveryTests.RunAll),
+    ("AppUpdateTests", AppUpdateTests.RunAll)
 };
 
 var filter = args.Length > 0 ? args[0] : null;

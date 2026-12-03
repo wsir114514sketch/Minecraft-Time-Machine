@@ -702,6 +702,63 @@
     }
     .fp-status-close:hover { opacity: 1; background: rgba(15, 23, 42, 0.08); }
 
+    /* Launcher Collapsible Panels */
+    .launcher-groups-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 4px;
+    }
+    .launcher-group {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      overflow: hidden;
+    }
+    .launcher-group-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 11px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .launcher-group-head:hover { background: var(--slate-soft); }
+    .launcher-group-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .launcher-group-chevron {
+      display: inline-block;
+      width: 12px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .launcher-group-meta {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+    .launcher-group-body {
+      display: none;
+      padding: 6px 10px 9px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .launcher-group.open .launcher-group-body { display: block; }
+    .launcher-group-body .preset-row { margin-top: 0; }
+    .preset-chip.is-current {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+      font-weight: 700;
+    }
+
     /* Compact Circular Gauges (Top-Right) */
     .topbar-right {
       display: flex;
@@ -802,6 +859,7 @@
           <button class="btn-secondary" id="btnOpenBackupDir">打开 MinecraftBackups 目录</button>
           <button class="btn-secondary" id="btnSettings">目录设置</button>
           <button class="btn-ghost" id="btnRefresh">刷新</button>
+          <button class="btn-ghost" id="btnCheckUpdate">检查更新</button>
           <button class="btn-ghost" id="btnHideToTray" title="关闭网页窗口并保持托盘静默守护">后台静默</button>
           <button class="btn-ghost" id="btnShutdown">退出程序</button>
         </div>
@@ -847,7 +905,7 @@
       </p>
       <div class="field" id="setupDiscoverWrap" style="display:none;">
         <label>自动扫描到的游戏目录</label>
-        <div id="setupDiscoverList" class="preset-row" style="margin-top:4px;"></div>
+        <div id="setupDiscoverList" class="launcher-groups-wrap"></div>
       </div>
       <div class="field">
         <label>游戏版本目录</label>
@@ -883,6 +941,14 @@
             <button type="button" class="btn-danger-outline btn-sm" id="btnStopGameForce" onclick="openForceKillConfirm()">强制结束游戏</button>
           </div>
         </div>
+      </div>
+
+      <div id="nearbyVersionsStrip" class="card" style="display:none;margin-bottom:14px;padding:12px 16px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <div style="font-size:13px;font-weight:700;" id="nearbyVersionsTitle">当前启动器目录版本切换</div>
+          <span style="font-size:12px;color:var(--text-muted);">点击直接切换管理对应版本存档与备份目录</span>
+        </div>
+        <div id="nearbyVersionsList" class="launcher-groups-wrap"></div>
       </div>
 
       <div class="section-head">
@@ -941,7 +1007,7 @@
       <h2>游戏与备份目录设置</h2>
       <div class="field" id="settingsDiscoverWrap" style="display:none;">
         <label>扫描到的游戏目录</label>
-        <div id="settingsDiscoverList" class="preset-row" style="max-height:110px;overflow-y:auto;"></div>
+        <div id="settingsDiscoverList" class="launcher-groups-wrap" style="max-height:220px;overflow-y:auto;"></div>
       </div>
       <div class="field">
         <label>游戏版本目录</label>
@@ -977,7 +1043,7 @@
       <h2 id="fpTitle">选择文件夹</h2>
       <div id="fpDiscoverWrap" class="field" style="display:none;">
         <label>自动扫描到的 Minecraft 目录</label>
-        <div id="fpDiscoverList" class="preset-row" style="max-height:90px;overflow-y:auto;"></div>
+        <div id="fpDiscoverList" class="launcher-groups-wrap" style="max-height:170px;overflow-y:auto;"></div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
         <button type="button" class="btn-secondary btn-sm" id="fpBtnUp" onclick="fpGoUp()">返回上一级</button>
@@ -1210,9 +1276,13 @@
           <input type="checkbox" id="dmStartupChk" />
           <span>随 Windows 开机静默驻留托盘</span>
         </label>
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;margin-bottom:8px;">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;margin-bottom:6px;">
           <input type="checkbox" id="dmAutoTrackChk" checked />
           <span>自动识别并切换追踪已配置的游戏目录</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;margin-bottom:8px;">
+          <input type="checkbox" id="dmAutoBackupDetectedChk" checked />
+          <span>检测到任意版本启动时自动开启本局定时与退出备份</span>
         </label>
         <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">零常驻启动器联动命令（填入启动器“启动前执行命令”，游戏退出自动补打备份后随即退出）：</div>
         <div style="display:flex;gap:6px;">
@@ -1318,6 +1388,30 @@
       <div class="modal-footer">
         <button type="button" class="btn-secondary" onclick="closeModal('dedupeModal')">关闭</button>
         <button type="button" class="btn-danger-outline" id="btnConfirmDedupe" style="display:none;" onclick="executeDedupe()">清理选中的重复备份</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Update Modal -->
+  <div class="modal-backdrop" id="updateModal">
+    <div class="modal" style="max-width:560px;">
+      <h2>在线检查与更新</h2>
+      <div class="info-box" id="updateInfoBox">正在检查最新版本...</div>
+      <div id="updateChangelogBox" style="display:none;background:var(--surface-soft);border:1px solid var(--border);border-radius:9px;padding:10px 12px;font-size:12px;white-space:pre-wrap;max-height:180px;overflow-y:auto;margin-bottom:10px;line-height:1.6;"></div>
+      <div id="updateProgressWrap" style="display:none;margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:4px;">
+          <span id="updateProgressMsg">准备下载...</span>
+          <span id="updateProgressPct">0%</span>
+        </div>
+        <div class="progress-wrap"><div class="progress-bar" id="updateProgressBar"></div></div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <button type="button" class="btn-ghost btn-sm" id="btnRecheckUpdate" onclick="checkAppUpdate(true, false)">重新检测</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn-secondary" onclick="closeModal('updateModal')">关闭</button>
+          <a class="btn-secondary" id="btnUpdateManualLink" href="https://app.layudown.cn/mc-time-machine/MinecraftTimeMachine-latest.exe" target="_blank" style="text-decoration:none;display:none;align-items:center;">浏览器手动下载</a>
+          <button type="button" class="btn-primary" id="btnApplyUpdate" style="display:none;" onclick="startAppUpdate()">立即更新并重启</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1518,11 +1612,47 @@
         firstBanner.style.display = 'none';
       }
 
+      renderNearbyVersionsStrip();
       renderAutoBackupStrip();
       renderStorageStatsStrip();
       renderWorlds();
       renderFilters();
       renderBackups();
+    }
+
+    function renderNearbyVersionsStrip() {
+      const strip = document.getElementById('nearbyVersionsStrip');
+      const list = document.getElementById('nearbyVersionsList');
+      const title = document.getElementById('nearbyVersionsTitle');
+      const roots = (state && state.nearbyRoots) || [];
+      if (roots.length <= 1) {
+        strip.style.display = 'none';
+        return;
+      }
+      strip.style.display = 'block';
+      title.textContent = `当前启动器目录检测到 ${roots.length} 个游戏版本`;
+      renderLauncherCollapsibleGroups(list, roots, 'switchNearbyVersion', state.gtnhRoot);
+    }
+
+    async function quickSwitchLauncherRoot(rootPath) {
+      if (!rootPath) return;
+      setPageLoading(true, '正在切换游戏版本与独立备份目录...');
+      try {
+        const res = await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gtnhRoot: rootPath, primaryBackupDir: '' })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || '切换游戏版本失败');
+          return;
+        }
+        showToast(`已切换到：${data.gtnhRoot}`);
+        await loadOverview(true, false);
+      } finally {
+        setPageLoading(false);
+      }
     }
 
     function renderStorageStatsStrip() {
@@ -2074,9 +2204,7 @@
       const discList = document.getElementById('fpDiscoverList');
       if (fpMode === 'game' && fpState.discoveredRoots && fpState.discoveredRoots.length > 0) {
         discWrap.style.display = 'block';
-        discList.innerHTML = fpState.discoveredRoots.map(r =>
-          `<button type="button" class="preset-chip" title="${esc(r.path)}" data-fp-path="${esc(r.path)}" onclick="loadFolderPicker(this.dataset.fpPath)">${esc(r.label)} (${r.worldCount} 存档)</button>`
-        ).join('');
+        renderLauncherCollapsibleGroups(discList, fpState.discoveredRoots, 'fpBrowse', (state && state.gtnhRoot) || '');
       } else if (fpMode !== 'game') {
         discWrap.style.display = 'none';
       }
@@ -2194,6 +2322,96 @@
       if (e.key === 'Enter') loadFolderPicker(e.target.value);
     });
 
+    function toggleLauncherGroup(headEl) {
+      const group = headEl.closest('.launcher-group');
+      if (!group) return;
+      const isOpen = group.classList.toggle('open');
+      const chev = headEl.querySelector('.launcher-group-chevron');
+      if (chev) chev.textContent = isOpen ? '▾' : '▸';
+    }
+
+    function handleLauncherChipClick(btnEl) {
+      const action = btnEl.dataset.action;
+      const path = btnEl.dataset.fpPath;
+      const targetId = btnEl.dataset.targetInput;
+      if (action === 'fpBrowse') {
+        loadFolderPicker(path);
+      } else if (action === 'switchNearbyVersion') {
+        quickSwitchLauncherRoot(path);
+      } else if (targetId) {
+        selectDiscoveredRoot(targetId, path);
+      }
+    }
+
+    function renderLauncherCollapsibleGroups(listEl, roots, actionMode, activeRoot, targetInputId = '') {
+      if (!listEl) return;
+      if (!roots || roots.length === 0) {
+        listEl.innerHTML = '';
+        return;
+      }
+
+      const normActive = (activeRoot || '').replace(/[\\/]+$/, '').toLowerCase();
+      const groupMap = new Map();
+      for (const r of roots) {
+        const key = (r.launcher && r.launcher.trim()) ? r.launcher.trim() : '其他目录';
+        if (!groupMap.has(key)) groupMap.set(key, []);
+        groupMap.get(key).push(r);
+      }
+
+      const groups = Array.from(groupMap.entries()).map(([launcher, items]) => {
+        const hasActive = normActive && items.some(x => (x.path || '').replace(/[\\/]+$/, '').toLowerCase() === normActive);
+        const hasNearby = items.some(x => x.isNearby);
+        const totalWorlds = items.reduce((acc, x) => acc + (x.worldCount || 0), 0);
+        return { launcher, items, hasActive, hasNearby, totalWorlds };
+      });
+
+      groups.sort((a, b) => {
+        if (a.hasActive !== b.hasActive) return a.hasActive ? -1 : 1;
+        if (a.hasNearby !== b.hasNearby) return a.hasNearby ? -1 : 1;
+        if (b.totalWorlds !== a.totalWorlds) return b.totalWorlds - a.totalWorlds;
+        if (b.items.length !== a.items.length) return b.items.length - a.items.length;
+        return a.launcher.localeCompare(b.launcher, 'zh-CN');
+      });
+
+      const anyPinned = groups.some(g => g.hasActive || g.hasNearby);
+      listEl.innerHTML = groups.map((g, idx) => {
+        const isOpen = g.hasActive || g.hasNearby || (!anyPinned && idx === 0);
+        const chipsHtml = g.items.map(r => {
+          const rNorm = (r.path || '').replace(/[\\/]+$/, '').toLowerCase();
+          const isCur = normActive && rNorm === normActive;
+          const displayName = (r.versionName && r.versionName.trim()) ? r.versionName.trim() : r.label;
+          const worldsHint = (r.worldNames && r.worldNames.length > 0) ? `\n存档：${r.worldNames.join('、')}` : '';
+          return `
+            <button type="button"
+              class="preset-chip ${isCur ? 'is-current' : ''}"
+              title="${esc(r.path + worldsHint)}"
+              data-action="${esc(actionMode)}"
+              data-target-input="${esc(targetInputId)}"
+              data-fp-path="${esc(r.path)}"
+              onclick="handleLauncherChipClick(this)">
+              ${esc(displayName)} (${r.worldCount} 存档)
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <div class="launcher-group ${isOpen ? 'open' : ''}">
+            <div class="launcher-group-head" onclick="toggleLauncherGroup(this)">
+              <span class="launcher-group-title">
+                <span class="launcher-group-chevron">${isOpen ? '▾' : '▸'}</span>
+                <span>${esc(g.launcher)}</span>
+                ${g.hasNearby ? '<span class="badge badge-primary">当前所在</span>' : ''}
+              </span>
+              <span class="launcher-group-meta">${g.items.length} 个版本 · ${g.totalWorlds} 个存档</span>
+            </div>
+            <div class="launcher-group-body">
+              <div class="preset-row">${chipsHtml}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
     async function loadDiscoveredRootsInto(wrapId, listId, targetInputId) {
       try {
         const res = await fetch('/api/discover-roots');
@@ -2206,11 +2424,7 @@
           return;
         }
         wrap.style.display = 'block';
-        list.innerHTML = roots.map(r => `
-          <button type="button" class="preset-chip" title="${esc(r.path)}" onclick="selectDiscoveredRoot('${targetInputId}', '${esc(r.path.replace(/\\/g, '\\\\'))}')">
-            ${esc(r.label)} (${r.worldCount} 存档)
-          </button>
-        `).join('');
+        renderLauncherCollapsibleGroups(list, roots, 'selectInput', (state && state.gtnhRoot) || '', targetInputId);
       } catch {}
     }
 
@@ -2343,6 +2557,7 @@
           const d = await res.json();
           document.getElementById('dmStartupChk').checked = Boolean(d.runAtStartup);
           document.getElementById('dmAutoTrackChk').checked = d.autoTrackConfiguredRoots !== false;
+          document.getElementById('dmAutoBackupDetectedChk').checked = d.autoBackupDetectedRoots !== false;
           document.getElementById('dmWatchCmdInput').value = d.watchOnceCommand || '';
         }
       } catch {}
@@ -2372,7 +2587,8 @@
       };
       const daemonPayload = {
         runAtStartup: document.getElementById('dmStartupChk').checked,
-        autoTrackConfiguredRoots: document.getElementById('dmAutoTrackChk').checked
+        autoTrackConfiguredRoots: document.getElementById('dmAutoTrackChk').checked,
+        autoBackupDetectedRoots: document.getElementById('dmAutoBackupDetectedChk').checked
       };
       const [res, dRes] = await Promise.all([
         fetch('/api/autobackup/config', {
@@ -2966,8 +3182,124 @@
       } catch {}
     }
 
+    let latestUpdateInfo = null;
+    let updatePollTimer = null;
+
+    document.getElementById('btnCheckUpdate').onclick = () => openUpdateModal();
+
+    function openUpdateModal() {
+      openModal('updateModal');
+      checkAppUpdate(true, false);
+    }
+
+    async function checkAppUpdate(force = false, silent = false) {
+      const infoEl = document.getElementById('updateInfoBox');
+      const logEl = document.getElementById('updateChangelogBox');
+      const btnApply = document.getElementById('btnApplyUpdate');
+      const btnManual = document.getElementById('btnUpdateManualLink');
+      const btnHeader = document.getElementById('btnCheckUpdate');
+
+      if (!silent) {
+        infoEl.textContent = '正在从更新服务器检测最新版本...';
+        logEl.style.display = 'none';
+        btnApply.style.display = 'none';
+        btnManual.style.display = 'none';
+      }
+
+      try {
+        const res = await fetch(force ? '/api/update/check?force=1' : '/api/update/check');
+        if (!res.ok) return;
+        const u = await res.json();
+        latestUpdateInfo = u;
+
+        if (u.hasUpdate && u.latestVersion) {
+          btnHeader.innerHTML = `检查更新 <span class="badge badge-primary" style="margin-left:3px;">v${esc(u.latestVersion)}</span>`;
+        } else {
+          btnHeader.textContent = '检查更新';
+        }
+
+        if (silent) return;
+
+        if (u.source === 'unavailable') {
+          infoEl.innerHTML = `<span style="color:var(--red);">检查更新失败：</span>${esc(u.error || '无法连接更新服务器')}`;
+          return;
+        }
+
+        const sourceText = u.source.includes('layudown.cn') ? '官方国内加速源 (app.layudown.cn)' : esc(u.source);
+        if (u.hasUpdate) {
+          const sizeStr = u.sizeBytes ? ` · 安装包 ${fmtSize(u.sizeBytes)}` : '';
+          infoEl.innerHTML = `
+            <div><strong>发现新版本：v${esc(u.latestVersion)}</strong>（当前：v${esc(u.currentVersion)}${sizeStr}）</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">更新来源：${sourceText}</div>
+          `;
+          if (u.changelog) {
+            logEl.textContent = u.changelog;
+            logEl.style.display = 'block';
+          }
+          if (u.downloadUrl) {
+            btnManual.href = u.downloadUrl;
+            btnManual.style.display = 'inline-flex';
+          }
+          btnApply.style.display = 'inline-flex';
+          btnApply.disabled = false;
+        } else {
+          infoEl.innerHTML = `
+            <div><strong style="color:var(--green);">✓ 当前已是最新版本（v${esc(u.currentVersion)}）</strong></div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">检测来源：${sourceText}</div>
+          `;
+        }
+      } catch {
+        if (!silent) {
+          infoEl.innerHTML = '<span style="color:var(--red);">检查更新失败，请检查网络连接</span>';
+        }
+      }
+    }
+
+    async function startAppUpdate() {
+      const btnApply = document.getElementById('btnApplyUpdate');
+      const wrap = document.getElementById('updateProgressWrap');
+      btnApply.disabled = true;
+      wrap.style.display = 'block';
+
+      const res = await fetch('/api/update/apply', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || '无法启动更新');
+        btnApply.disabled = false;
+        return;
+      }
+
+      if (updatePollTimer) clearInterval(updatePollTimer);
+      updatePollTimer = setInterval(async () => {
+        try {
+          const stRes = await fetch('/api/update/status');
+          if (!stRes.ok) return;
+          const st = await stRes.json();
+          document.getElementById('updateProgressMsg').textContent = st.message || '处理中...';
+          document.getElementById('updateProgressPct').textContent = `${st.percent || 0}%`;
+          const bar = document.getElementById('updateProgressBar');
+          bar.style.width = `${st.percent || 0}%`;
+          bar.className = 'progress-bar' + (st.status === 'failed' ? ' err' : (st.status === 'restarting' ? ' ok' : ''));
+
+          if (st.status === 'failed') {
+            clearInterval(updatePollTimer);
+            updatePollTimer = null;
+            btnApply.disabled = false;
+            showToast(st.error || '更新失败');
+          } else if (st.status === 'restarting') {
+            clearInterval(updatePollTimer);
+            updatePollTimer = null;
+            if (pollTimer) clearInterval(pollTimer);
+            if (metricsTimer) clearInterval(metricsTimer);
+            document.getElementById('updateInfoBox').innerHTML = '<strong style="color:var(--green);">更新校验通过，程序正在自动重启并打开新版本页面，请稍候...</strong>';
+          }
+        } catch { }
+      }, 300);
+    }
+
     loadOverview(true, true, '正在加载存档数据...');
     loadMetrics();
+    setTimeout(() => checkAppUpdate(false, true), 1500);
     pollTimer = setInterval(() => {
       if (!jobPollTimer) loadOverview(false);
     }, 5000);
