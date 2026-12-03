@@ -7,6 +7,7 @@ internal static class GameRootDiscoveryTests
     public static void RunAll()
     {
         TestUpwardArbitraryDepthDetection();
+        TestBracketAndChineseFolderDetection();
         TestBackupFolderSavesExclusion();
         TestLauncherRootMultiAndSingleVersionDetection();
         TestParseHmclAndOfficialConfigs();
@@ -45,6 +46,30 @@ internal static class GameRootDiscoveryTests
             Directory.CreateDirectory(inBackups);
             var resBackups = GameRootDiscovery.DetectNearbyContext(inBackups, inBackups);
             TestAssert.Equal(gameRoot, resBackups.DirectRoot, "Should resolve parent game root from inside MinecraftBackups");
+        }
+        finally
+        {
+            TestHelpers.SafeDeleteDir(temp);
+        }
+    }
+
+    private static void TestBracketAndChineseFolderDetection()
+    {
+        var temp = TestHelpers.CreateTempDir("disc_bracket_cn");
+        try
+        {
+            var gameRoot = Path.Combine(temp, "PCL", ".minecraft", "versions", "[Pack-测试版本]");
+            CreateDummyWorld(gameRoot, "PlanetSave");
+
+            // Directly inside [Pack-测试版本]
+            var directRes = GameRootDiscovery.DetectNearbyContext(gameRoot, gameRoot);
+            TestAssert.Equal(gameRoot, directRes.DirectRoot, "Direct detection on bracket/Chinese folder must resolve exact root");
+
+            // Inside nested subfolder of [Pack-测试版本]
+            var nested = Path.Combine(gameRoot, "config", "sub");
+            Directory.CreateDirectory(nested);
+            var nestedRes = GameRootDiscovery.DetectNearbyContext(nested, nested);
+            TestAssert.Equal(gameRoot, nestedRes.DirectRoot, "Nested detection inside bracket/Chinese folder must resolve exact root");
         }
         finally
         {

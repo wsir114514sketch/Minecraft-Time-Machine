@@ -430,6 +430,7 @@
       justify-content: center;
       padding: 16px;
       z-index: 50;
+      overscroll-behavior: contain;
     }
     .modal-backdrop.open { display: flex; }
     .modal {
@@ -439,6 +440,7 @@
       max-width: 520px;
       max-height: 90vh;
       overflow-y: auto;
+      overscroll-behavior: contain;
       box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.15);
       padding: 20px 22px;
     }
@@ -708,12 +710,15 @@
       flex-direction: column;
       gap: 7px;
       margin-top: 4px;
+      overscroll-behavior: contain;
+      padding-right: 2px;
     }
     .launcher-group {
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--surface-soft);
       overflow: hidden;
+      flex-shrink: 0;
     }
     .launcher-group-head {
       display: flex;
@@ -1007,7 +1012,7 @@
       <h2>游戏与备份目录设置</h2>
       <div class="field" id="settingsDiscoverWrap" style="display:none;">
         <label>扫描到的游戏目录</label>
-        <div id="settingsDiscoverList" class="launcher-groups-wrap" style="max-height:220px;overflow-y:auto;"></div>
+        <div id="settingsDiscoverList" class="launcher-groups-wrap" style="max-height:260px;overflow-y:auto;"></div>
       </div>
       <div class="field">
         <label>游戏版本目录</label>
@@ -1043,7 +1048,7 @@
       <h2 id="fpTitle">选择文件夹</h2>
       <div id="fpDiscoverWrap" class="field" style="display:none;">
         <label>自动扫描到的 Minecraft 目录</label>
-        <div id="fpDiscoverList" class="launcher-groups-wrap" style="max-height:170px;overflow-y:auto;"></div>
+        <div id="fpDiscoverList" class="launcher-groups-wrap" style="max-height:200px;overflow-y:auto;"></div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
         <button type="button" class="btn-secondary btn-sm" id="fpBtnUp" onclick="fpGoUp()">返回上一级</button>
@@ -1487,8 +1492,11 @@
       setTimeout(() => t.classList.remove('show'), 2800);
     }
 
-    function openModal(id) { document.getElementById(id).classList.add('open'); }
-    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function syncBodyModalLock() {
+      document.body.style.overflow = document.querySelector('.modal-backdrop.open') ? 'hidden' : '';
+    }
+    function openModal(id) { document.getElementById(id).classList.add('open'); syncBodyModalLock(); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); syncBodyModalLock(); }
 
     function renderModules(m) {
       if (!m) return '';

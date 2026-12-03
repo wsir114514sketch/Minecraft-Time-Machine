@@ -71,48 +71,11 @@ public static class Program
         {
             ClearSavedConfigs();
         }
-        var holder = new WorkspaceHolder();
-        var updateService = new AppUpdateService();
 
-        var initial = ResolveInitialWorkspace(explicitRoot);
-        if (initial != null)
-        {
-            initial.Service.CleanupStaleTemps();
-            holder.Set(initial);
-        }
-
-        // Explicit --port mode: direct Kestrel server (used by scripts / smoke tests / custom port binding)
-        if (port > 0)
-        {
-            using var metricsService = new SystemMetricsService();
-            using var exitCts = new CancellationTokenSource();
-            metricsService.Start(exitCts.Token);
-            var app = BuildWebApp(holder, metricsService, updateService, port, () => exitCts.Cancel(), () => { }, isDaemonActive: false, isSilentMode: silent);
-            await app.StartAsync();
-
-            var server = app.Services.GetRequiredService<IServer>();
-            var addresses = server.Features.Get<IServerAddressesFeature>()?.Addresses;
-            var actualUrl = addresses?.FirstOrDefault() ?? $"http://127.0.0.1:{port}";
-
-            if (!noBrowser && !silent)
-            {
-                TryOpenBrowser(actualUrl);
-            }
-
-            try
-            {
-                await app.WaitForShutdownAsync(exitCts.Token);
-            }
-            catch (OperationCanceledException) { }
-            await app.StopAsync();
-            holder.Current?.Scheduler.Dispose();
-            holder.Current?.Integrity.Dispose();
-            return;
-        }
-
-        // Standard / --silent / --watch-once mode: Single-instance coordination + Win32 tray + Lazy Kestrel
+        // Single-instance check BEFORE resolving initial workspace in default/tray mode:
+        // If another instance is already running, immediately forward the detected/explicit root and exit.
         Mutex? instanceMutex = null;
-        if (!watchOnce)
+        if (port == 0 && !watchOnce)
         {
             instanceMutex = new Mutex(true, SilentDaemonHost.SingleInstanceMutexName, out var createdNew);
             if (!createdNew)
@@ -120,8 +83,9 @@ public static class Program
                 instanceMutex.Dispose();
                 if (!silent)
                 {
-                    var wakeMsg = !string.IsNullOrWhiteSpace(explicitRoot)
-                        ? $"OPEN_UI|{explicitRoot}"
+                    var targetRoot = ResolveWakeTargetRoot(explicitRoot);
+                    var wakeMsg = !string.IsNullOrWhiteSpace(targetRoot)
+                        ? $"OPEN_UI|{targetRoot}"
                         : "OPEN_UI";
                     SilentDaemonHost.TrySignalExistingInstance(wakeMsg);
                 }
@@ -129,11 +93,50 @@ public static class Program
             }
         }
 
+        var holder = new WorkspaceHolder();
+        var updateService = new AppUpdateService();
+
         try
         {
+            var initial = ResolveInitialWorkspace(explicitRoot);
+            if (initial != null)
+            {
+                initial.Service.CleanupStaleTemps();
+                holder.Set(initial);
+            }
+
+            // Explicit --port mode: direct Kestrel server (used by scripts / smoke tests / custom port binding)
+            if (port > 0)
+            {
+                using var metricsService = new SystemMetricsService();
+                using var exitCts = new CancellationTokenSource();
+                metricsService.Start(exitCts.Token);
+                var app = BuildWebApp(holder, metricsService, updateService, port, () => exitCts.Cancel(), () => { }, isDaemonActive: false, isSilentMode: silent);
+                await app.StartAsync();
+
+                var server = app.Services.GetRequiredService<IServer>();
+                var addresses = server.Features.Get<IServerAddressesFeature>()?.Addresses;
+                var actualUrl = addresses?.FirstOrDefault() ?? $"http://127.0.0.1:{port}";
+
+                if (!noBrowser && !silent)
+                {
+                    TryOpenBrowser(actualUrl);
+                }
+
+                try
+                {
+                    await app.WaitForShutdownAsync(exitCts.Token);
+                }
+                catch (OperationCanceledException) { }
+                await app.StopAsync();
+                holder.Current?.Scheduler.Dispose();
+                holder.Current?.Integrity.Dispose();
+                return;
+            }
+
             using var appCts = new CancellationTokenSource();
-            using var metricsService = new SystemMetricsService();
-            metricsService.Start(appCts.Token);
+            using var metricsServiceDaemon = new SystemMetricsService();
+            metricsServiceDaemon.Start(appCts.Token);
 
             var webLock = new SemaphoreSlim(1, 1);
             WebApplication? activeWebApp = null;
@@ -171,6 +174,11 @@ public static class Program
                              !holder.Current.Service.HasActiveJob())))
                         {
                             SwitchWorkspaceToRoot(holder, norm);
+                            lock (DiscoverCacheLock)
+                            {
+                                _nearbyCache = null;
+                            }
+                            PersistActiveRootInConfig(norm);
                         }
                     }
 
@@ -178,7 +186,7 @@ public static class Program
                     {
                         var webApp = BuildWebApp(
                             holder,
-                            metricsService,
+                            metricsServiceDaemon,
                             updateService,
                             0,
                             onRequestAppExit: () => appCts.Cancel(),
@@ -273,6 +281,38 @@ public static class Program
         try
         {
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    public static string? ResolveWakeTargetRoot(string? explicitRoot, string? baseDir = null, string? currentDir = null)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitRoot))
+        {
+            return NormalizeGameRoot(explicitRoot);
+        }
+        var nearby = GameRootDiscovery.DetectNearbyContext(baseDir, currentDir);
+        if (nearby.DirectRoot != null) return nearby.DirectRoot;
+        if (nearby.LauncherRoots.Count > 0) return nearby.LauncherRoots[0].Path;
+        return null;
+    }
+
+    private static void PersistActiveRootInConfig(string normalizedRoot)
+    {
+        try
+        {
+            var cfg = LoadConfig();
+            var safeBackup = ResolveSafeBackupDirForRoot(cfg, normalizedRoot, null);
+            var defaultDir = BackupScanner.ResolvePrimaryBackupDir(normalizedRoot, null);
+            var persisted = string.Equals(safeBackup, defaultDir, StringComparison.OrdinalIgnoreCase) ? null : safeBackup;
+            SaveConfig(new AppConfig(
+                normalizedRoot,
+                persisted,
+                cfg?.AutoBackupByRoot,
+                cfg?.IntegrityCheck,
+                cfg?.PrimaryBackupDirByRoot,
+                cfg?.SilentDaemon,
+                cfg?.UpdateFeedUrl));
         }
         catch { }
     }

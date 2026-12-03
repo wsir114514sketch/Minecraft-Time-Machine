@@ -11,6 +11,7 @@ internal static class SilentDaemonTests
         TestLazySystemMetricsSleepAndWake();
         TestNamedPipeWakeIpc();
         TestSessionWatchModeOnScheduler();
+        TestResolveWakeTargetRoot();
     }
 
     private static void TestNativeProcessCommandLineReader()
@@ -98,6 +99,31 @@ internal static class SilentDaemonTests
         finally
         {
             TestHelpers.SafeDeleteDir(root);
+        }
+    }
+
+    private static void TestResolveWakeTargetRoot()
+    {
+        var temp = TestHelpers.CreateTempDir("mc_tm_wake_root");
+        try
+        {
+            var gameRoot = Path.Combine(temp, "versions", "[Pack-测试实例]");
+            var savesDir = Path.Combine(gameRoot, "saves", "World1");
+            Directory.CreateDirectory(savesDir);
+            File.WriteAllBytes(Path.Combine(savesDir, "level.dat"), TestHelpers.BuildLevelDatBytes(levelName: "World1"));
+
+            var nestedDir = Path.Combine(gameRoot, "mods", "deep");
+            Directory.CreateDirectory(nestedDir);
+
+            var resolved = GtnhBackupManager.Program.ResolveWakeTargetRoot(null, gameRoot, gameRoot);
+            TestAssert.Equal(gameRoot, resolved, "ResolveWakeTargetRoot should detect gameRoot when explicitRoot is null");
+
+            var resolvedNested = GtnhBackupManager.Program.ResolveWakeTargetRoot(null, nestedDir, nestedDir);
+            TestAssert.Equal(gameRoot, resolvedNested, "ResolveWakeTargetRoot should walk up from nested folder");
+        }
+        finally
+        {
+            TestHelpers.SafeDeleteDir(temp);
         }
     }
 }

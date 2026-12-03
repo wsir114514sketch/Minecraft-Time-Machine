@@ -237,7 +237,10 @@ public static class GameRootDiscovery
     public static NearbyDetectionResult DetectNearbyContext(string? baseDir = null, string? currentDir = null)
     {
         var startDirs = new List<string>();
-        var b = string.IsNullOrWhiteSpace(baseDir) ? AppContext.BaseDirectory : baseDir;
+        var exeDir = (!string.IsNullOrWhiteSpace(Environment.ProcessPath) && Environment.ProcessPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            ? Path.GetDirectoryName(Environment.ProcessPath)
+            : null;
+        var b = string.IsNullOrWhiteSpace(baseDir) ? (exeDir ?? AppContext.BaseDirectory) : baseDir;
         var c = string.IsNullOrWhiteSpace(currentDir) ? Directory.GetCurrentDirectory() : currentDir;
         if (!string.IsNullOrWhiteSpace(b) && Directory.Exists(b)) startDirs.Add(Path.GetFullPath(b));
         if (!string.IsNullOrWhiteSpace(c) && Directory.Exists(c) &&
