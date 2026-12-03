@@ -1,0 +1,12 @@
+源码/bin/
+源码/obj/
+tests/*/bin/
+tests/*/obj/
+.vs/
+*.user
+*.exe
+mc-backup-config.json
+gtnh-backup-config.json
+*.tmp
+.mc_restore_tmp/
+.gtnh_restore_tmp/

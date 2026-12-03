@@ -1,0 +1,2977 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Minecraft时光机</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --green: #15803d;
+      --green-soft: #dcfce7;
+      --amber: #b45309;
+      --amber-soft: #fef3c7;
+      --red: #b91c1c;
+      --red-soft: #fee2e2;
+      --slate-soft: #f1f5f9;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 20px 48px;
+    }
+
+    /* Header */
+    .topbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .status-pill.safe { background: var(--green-soft); color: var(--green); }
+    .status-pill.danger { background: var(--red-soft); color: var(--red); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+    .meta-line {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .mono { font-family: Consolas, "Cascadia Mono", monospace; }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Buttons */
+    button {
+      font: inherit;
+      cursor: pointer;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-secondary { background: var(--surface); border-color: var(--border-strong); color: var(--text); }
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-soft); }
+    .btn-ghost { background: transparent; color: var(--text-muted); border-color: var(--border); }
+    .btn-ghost:hover:not(:disabled) { background: var(--slate-soft); color: var(--text); }
+    .btn-danger-outline { background: var(--surface); border-color: #fecaca; color: var(--red); }
+    .btn-danger-outline:hover:not(:disabled) { background: var(--red-soft); }
+    .btn-sm { padding: 5px 11px; font-size: 12px; border-radius: 7px; }
+
+    /* Warning Banner */
+    .alert-banner {
+      background: var(--red-soft);
+      border: 1px solid #fecaca;
+      color: var(--red);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      margin-bottom: 18px;
+      font-size: 13px;
+      display: none;
+    }
+    .alert-banner.show { display: block; }
+    .alert-banner ul { margin: 6px 0 0 18px; padding: 0; }
+
+    /* Section Header */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin: 22px 0 12px;
+    }
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .count-chip {
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--slate-soft);
+      color: var(--text-muted);
+      padding: 1px 8px;
+      border-radius: 999px;
+    }
+
+    /* Live World Card */
+    .world-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+      gap: 12px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+    .world-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .world-name {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .world-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .kv-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 13px;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .kv-item span.label { color: var(--text-muted); margin-right: 4px; }
+
+    .modules-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .mod-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--slate-soft);
+      color: #334155;
+      border: 1px solid var(--border);
+    }
+    .mod-tag.off {
+      opacity: 0.4;
+      text-decoration: line-through;
+    }
+
+    /* Filter Bar */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tab-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .tab-btn.active {
+      background: var(--text);
+      border-color: var(--text);
+      color: #fff;
+    }
+    .search-input {
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      min-width: 180px;
+      width: 220px;
+      flex: 1 1 200px;
+      max-width: 260px;
+      background: var(--surface);
+      color: var(--text);
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--primary); }
+
+    /* Backup List & Timeline */
+    .backup-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .timeline-day-head {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin: 4px 0 8px 2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .timeline-rail {
+      position: relative;
+      padding-left: 18px;
+      border-left: 2px solid var(--border);
+      margin-left: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .timeline-node {
+      position: relative;
+    }
+    .timeline-dot {
+      position: absolute;
+      left: -24px;
+      top: 18px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 2px solid var(--surface);
+      background: var(--primary);
+      box-shadow: 0 0 0 1px var(--border-strong);
+    }
+    .timeline-dot.dot-primary { background: var(--green); }
+    .timeline-dot.dot-auto { background: var(--primary); }
+    .timeline-dot.dot-pre { background: var(--amber); }
+    .timeline-dot.dot-inc { background: #4f46e5; }
+    .filter-select {
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      background: var(--surface);
+      color: var(--text);
+      outline: none;
+    }
+    .badge-inc { background: #eef2ff; color: #4338ca; }
+    .backup-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .backup-card:hover { border-color: var(--border-strong); }
+
+    .backup-main {
+      flex: 1 1 560px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .backup-head {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .backup-time {
+      font-size: 15px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .rel-time {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .badge-primary { background: var(--green-soft); color: var(--green); }
+    .badge-auto { background: var(--primary-soft); color: var(--primary); }
+    .badge-autotool { background: #e0f2fe; color: #0369a1; }
+    .badge-pre { background: var(--amber-soft); color: var(--amber); }
+    .badge-legacy { background: var(--slate-soft); color: #475569; }
+    .badge-fmt { background: var(--surface-soft); border: 1px solid var(--border); color: var(--text-muted); }
+
+    .backup-title-row {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .backup-note {
+      font-weight: 600;
+      color: var(--text);
+    }
+    .backup-filename {
+      color: var(--text-muted);
+      font-size: 12px;
+      word-break: break-all;
+    }
+    .backup-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .backup-stats strong { color: var(--text); font-weight: 600; }
+
+    .backup-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .empty-box {
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      padding: 32px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.15);
+      padding: 20px 22px;
+    }
+    .modal h2 {
+      margin: 0 0 12px;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+    .field input[type="text"], .field select, .field textarea {
+      width: 100%;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--surface);
+    }
+    .input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .input-row input[type="text"] {
+      flex: 1 1 auto;
+      min-width: 0;
+      width: auto;
+    }
+    .input-row button {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .preset-chip {
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--slate-soft);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-weight: 500;
+    }
+    .preset-chip:hover { background: var(--border); }
+
+    .radio-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .radio-card {
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      cursor: pointer;
+    }
+    .radio-card.disabled { opacity: 0.5; cursor: not-allowed; }
+    .radio-card input { margin-top: 3px; }
+    .radio-title { font-size: 13px; font-weight: 700; }
+    .radio-desc { font-size: 12px; color: var(--text-muted); }
+
+    .safe-note {
+      background: var(--green-soft);
+      color: var(--green);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 12px;
+      margin: 12px 0;
+      font-weight: 600;
+    }
+    .warn-note {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border: 1px solid #fde68a;
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 12px;
+      margin: 12px 0;
+      font-weight: 600;
+      display: none;
+    }
+    .warn-note.show { display: block; }
+    .warn-note label {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .warn-note input { margin-top: 2px; }
+    .info-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 12px;
+      margin-bottom: 12px;
+    }
+    .info-box div { margin-bottom: 4px; }
+    .info-box div:last-child { margin-bottom: 0; }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    /* Progress Bar & Logs */
+    .progress-wrap {
+      background: var(--slate-soft);
+      border-radius: 999px;
+      height: 10px;
+      overflow: hidden;
+      margin: 10px 0;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width 0.2s ease;
+    }
+    .progress-bar.ok { background: var(--green); }
+    .progress-bar.err { background: var(--red); }
+
+    .log-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      height: 170px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 9px;
+      font-size: 13px;
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,0.2);
+      display: none;
+      z-index: 90;
+    }
+    .toast.show { display: block; }
+
+    /* Blocking Page Loading Overlay */
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.38);
+      backdrop-filter: blur(1px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 120;
+      cursor: wait;
+    }
+    .loading-overlay.show { display: flex; }
+    .loading-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 24px;
+      box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.18);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .spinner {
+      width: 22px;
+      height: 22px;
+      border: 3px solid var(--border);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: mc-spin 0.75s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes mc-spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* In-app Folder Picker */
+    .fp-list {
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      height: 270px;
+      overflow-y: auto;
+      background: var(--surface);
+    }
+    .fp-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--slate-soft);
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .fp-row:last-child { border-bottom: none; }
+    .fp-row:hover { background: var(--surface-soft); }
+    .fp-name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      word-break: break-all;
+      font-weight: 500;
+    }
+    .fp-row.is-valid { background: #f0fdf4; }
+    .fp-row.is-valid:hover { background: #dcfce7; }
+    .fp-status {
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .fp-status.valid { background: var(--green-soft); color: var(--green); }
+    .fp-status.hint { background: var(--amber-soft); color: var(--amber); }
+    .fp-status-close {
+      background: transparent;
+      border: none;
+      color: inherit;
+      padding: 0 4px;
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      border-radius: 4px;
+      opacity: 0.75;
+    }
+    .fp-status-close:hover { opacity: 1; background: rgba(15, 23, 42, 0.08); }
+
+    /* Compact Circular Gauges (Top-Right) */
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .gauges-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 10px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .gauge-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      min-width: 44px;
+      cursor: default;
+    }
+    .gauge-ring {
+      position: relative;
+      width: 44px;
+      height: 44px;
+    }
+    .gauge-ring svg {
+      width: 44px;
+      height: 44px;
+      display: block;
+    }
+    .gauge-bg {
+      fill: none;
+      stroke: var(--border);
+      stroke-width: 4;
+    }
+    .gauge-fg {
+      fill: none;
+      stroke: var(--primary);
+      stroke-width: 4;
+      stroke-linecap: round;
+      transform: rotate(-90deg);
+      transform-origin: 22px 22px;
+      transition: stroke-dashoffset 0.35s ease, stroke 0.25s ease;
+    }
+    .gauge-val {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+    .gauge-label {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      line-height: 1;
+    }
+
+    @media (max-width: 640px) {
+      .world-grid { grid-template-columns: 1fr; }
+      .search-input { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="loading-overlay show" id="pageLoadingOverlay" aria-busy="true" role="status">
+    <div class="loading-box">
+      <div class="spinner"></div>
+      <span id="pageLoadingText">正在加载存档数据...</span>
+    </div>
+  </div>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-row">
+          <h1>Minecraft时光机</h1>
+          <span class="badge badge-fmt" style="font-size:11px;">Java 版全版本通用 (1.2.2 – 1.21+)</span>
+          <span id="gameBadge" class="status-pill safe"><span class="dot"></span>检测中...</span>
+        </div>
+        <div class="meta-line">
+          <span>备份目录：<span class="mono" id="primaryDirText">-</span></span>
+          <span>磁盘可用：<strong id="driveFreeText">-</strong></span>
+          <span>备份总占用：<strong id="totalBackupText">-</strong></span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="actions">
+          <button class="btn-primary" id="btnNewBackup">+ 立即备份</button>
+          <button class="btn-secondary" id="btnOpenBackupDir">打开 MinecraftBackups 目录</button>
+          <button class="btn-secondary" id="btnSettings">目录设置</button>
+          <button class="btn-ghost" id="btnRefresh">刷新</button>
+          <button class="btn-ghost" id="btnHideToTray" title="关闭网页窗口并保持托盘静默守护">后台静默</button>
+          <button class="btn-ghost" id="btnShutdown">退出程序</button>
+        </div>
+        <div class="gauges-group" id="metricsBox" title="系统资源实时占用">
+          <div class="gauge-item" id="gauge-cpu" title="CPU 占用检测中...">
+            <div class="gauge-ring">
+              <svg viewBox="0 0 44 44">
+                <circle class="gauge-bg" cx="22" cy="22" r="17" />
+                <circle class="gauge-fg" id="fg-cpu" cx="22" cy="22" r="17" stroke-dasharray="106.814" stroke-dashoffset="106.814" />
+              </svg>
+              <div class="gauge-val" id="val-cpu">--</div>
+            </div>
+            <span class="gauge-label">CPU</span>
+          </div>
+          <div class="gauge-item" id="gauge-ram" title="内存占用检测中...">
+            <div class="gauge-ring">
+              <svg viewBox="0 0 44 44">
+                <circle class="gauge-bg" cx="22" cy="22" r="17" />
+                <circle class="gauge-fg" id="fg-ram" cx="22" cy="22" r="17" stroke-dasharray="106.814" stroke-dashoffset="106.814" />
+              </svg>
+              <div class="gauge-val" id="val-ram">--</div>
+            </div>
+            <span class="gauge-label">内存</span>
+          </div>
+          <div class="gauge-item" id="gauge-vram" title="显存占用检测中...">
+            <div class="gauge-ring">
+              <svg viewBox="0 0 44 44">
+                <circle class="gauge-bg" cx="22" cy="22" r="17" />
+                <circle class="gauge-fg" id="fg-vram" cx="22" cy="22" r="17" stroke-dasharray="106.814" stroke-dashoffset="106.814" />
+              </svg>
+              <div class="gauge-val" id="val-vram">--</div>
+            </div>
+            <span class="gauge-label">显存</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div id="setupPanel" class="card" style="display:none;max-width:720px;margin:28px auto;">
+      <h2 style="margin:0 0 8px;font-size:18px;">首次使用：请选择你的 Minecraft 游戏目录</h2>
+      <p style="margin:0 0 14px;font-size:13px;color:var(--text-muted);">
+        支持所有 Java 版 MC（1.2.2 – 1.21+ 原版 / Forge / NeoForge / Fabric / Quilt 及各类整合包）。请选择包含 <span class="mono">saves</span> 文件夹的目录（如官启 <span class="mono">.minecraft</span>、PCL/HMCL 版本目录或 Prism/MultiMC 实例目录）。
+      </p>
+      <div class="field" id="setupDiscoverWrap" style="display:none;">
+        <label>自动扫描到的游戏目录</label>
+        <div id="setupDiscoverList" class="preset-row" style="margin-top:4px;"></div>
+      </div>
+      <div class="field">
+        <label>游戏版本目录</label>
+        <div class="input-row">
+          <input type="text" id="setupRootInput" placeholder="例如：C:\Users\你的名字\AppData\Roaming\.minecraft" />
+          <button type="button" class="btn-secondary" onclick="openFolderPicker('setupRootInput', 'game')">浏览目录...</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>主备份目录</label>
+        <div class="input-row">
+          <input type="text" id="setupBackupInput" placeholder="例如：C:\Users\你的名字\AppData\Roaming\.minecraft\MinecraftBackups" />
+          <button type="button" class="btn-secondary" onclick="openFolderPicker('setupBackupInput', 'backup')">浏览...</button>
+        </div>
+      </div>
+      <div id="setupErr" style="color:var(--red);font-size:12px;margin-bottom:10px;display:none;"></div>
+      <div style="display:flex;justify-content:flex-end;">
+        <button type="button" class="btn-primary" id="btnSetupSave" onclick="saveSettingsFrom('setupRootInput', 'setupBackupInput', 'setupErr', false)">保存并进入管理</button>
+      </div>
+    </div>
+
+    <div id="mainWorkspace">
+      <div id="recoveryNoticeBanner" class="safe-note" style="display:none;margin-bottom:14px;"></div>
+
+      <div id="runningAlert" class="alert-banner">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div>
+            <strong>检测到关联当前实例的 Minecraft 正在运行</strong>：点击下方列表中的「回档到此备份」可<strong>先尝试正常关闭游戏并完成回档</strong>；如需手动备份或删除，请先正常关闭游戏。
+            <ul id="runningSignals"></ul>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn-secondary btn-sm" id="btnStopGameGraceful" onclick="stopGame(false)">正常关闭游戏</button>
+            <button type="button" class="btn-danger-outline btn-sm" id="btnStopGameForce" onclick="openForceKillConfirm()">强制结束游戏</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <h2 class="section-title">当前游戏存档 <span class="count-chip" id="worldCount">0</span></h2>
+      </div>
+      <div id="worldGrid" class="world-grid"></div>
+
+      <div id="firstBackupBanner" class="card" style="display:none;margin-top:14px;background:var(--primary-soft);border-color:#bfdbfe;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div style="font-size:13px;color:var(--text);">
+            <strong>已自动在游戏目录下准备好「MinecraftBackups」文件夹</strong>，目前里面还没有你的手动备份。
+          </div>
+          <button type="button" class="btn-primary btn-sm" id="btnInitialBackup" onclick="createInitialBackup()">一键创建初始备份</button>
+        </div>
+      </div>
+
+      <div id="autoBackupStrip" class="card" style="margin-top:12px;padding:11px 16px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div id="autoBackupSummary" style="font-size:13px;color:var(--text);">工具自动备份：检测中...</div>
+          <div class="actions">
+            <button type="button" class="btn-secondary btn-sm" id="btnTriggerAutoNow" onclick="triggerAutoBackupNow()">立即自动备份</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="openAutoBackupModal()">自动备份设置</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="storageStatsStrip" class="card" style="display:none;margin-top:12px;padding:11px 16px;background:var(--surface-soft);">
+        <div id="storageStatsSummary" style="font-size:13px;color:var(--text);display:flex;flex-wrap:wrap;gap:16px;align-items:center;"></div>
+      </div>
+
+      <div class="section-head">
+        <h2 class="section-title">存档时间线 <span class="count-chip" id="backupCount">0</span></h2>
+      </div>
+      <div class="filter-bar">
+        <div class="tabs" id="filterTabs"></div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <select id="worldFilterSel" class="filter-select" style="display:none;" onchange="renderBackups()"></select>
+          <select id="storageFilterSel" class="filter-select" onchange="renderBackups()">
+            <option value="all">全部存储方式</option>
+            <option value="full">仅完整备份 (ZIP/文件夹)</option>
+            <option value="incremental">仅增量备份 (CAS)</option>
+          </select>
+          <button type="button" class="btn-secondary btn-sm" onclick="openDiffModal()">存档差异比较</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="openIntegrityModal()">完整性校验</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="openDedupeModal()">检查重复备份</button>
+          <input type="text" class="search-input" id="searchInput" placeholder="搜索备注、世界名、MC版本、模式或日期..." />
+        </div>
+      </div>
+      <div id="backupList" class="backup-list"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal" style="max-width:580px;">
+      <h2>游戏与备份目录设置</h2>
+      <div class="field" id="settingsDiscoverWrap" style="display:none;">
+        <label>扫描到的游戏目录</label>
+        <div id="settingsDiscoverList" class="preset-row" style="max-height:110px;overflow-y:auto;"></div>
+      </div>
+      <div class="field">
+        <label>游戏版本目录</label>
+        <div class="input-row">
+          <input type="text" id="setRootInput" placeholder="例如：C:\Users\你的名字\AppData\Roaming\.minecraft" />
+          <button type="button" class="btn-secondary" onclick="openFolderPicker('setRootInput', 'game')">浏览目录...</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>主备份目录</label>
+        <div class="input-row">
+          <input type="text" id="setBackupInput" placeholder="例如：C:\Users\你的名字\AppData\Roaming\.minecraft\MinecraftBackups" />
+          <button type="button" class="btn-secondary" onclick="openFolderPicker('setBackupInput', 'backup')">浏览...</button>
+        </div>
+      </div>
+      <div id="settingsErr" style="color:var(--red);font-size:12px;margin-bottom:8px;display:none;"></div>
+      <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn-danger-outline btn-sm" onclick="resetSettingsConfig()">一键重置目录</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="createResetShortcut()">生成重置快捷方式</button>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn-secondary" onclick="closeModal('settingsModal')">取消</button>
+          <button type="button" class="btn-primary" onclick="saveSettingsFrom('setRootInput', 'setBackupInput', 'settingsErr', true)">保存设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-app Folder Picker Modal -->
+  <div class="modal-backdrop" id="folderPickerModal" style="z-index:65;">
+    <div class="modal" style="max-width:660px;">
+      <h2 id="fpTitle">选择文件夹</h2>
+      <div id="fpDiscoverWrap" class="field" style="display:none;">
+        <label>自动扫描到的 Minecraft 目录</label>
+        <div id="fpDiscoverList" class="preset-row" style="max-height:90px;overflow-y:auto;"></div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
+        <button type="button" class="btn-secondary btn-sm" id="fpBtnUp" onclick="fpGoUp()">返回上一级</button>
+        <div id="fpDrives" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;">
+        <input type="text" id="fpPathInput" class="mono" style="flex:1;border:1px solid var(--border-strong);border-radius:8px;padding:7px 10px;font-size:12px;" placeholder="输入或粘贴路径后回车跳转，留空显示全部磁盘" />
+        <button type="button" class="btn-secondary btn-sm" onclick="loadFolderPicker(document.getElementById('fpPathInput').value)">前往</button>
+      </div>
+      <div id="fpList" class="fp-list"></div>
+      <div id="fpMkdirRow" style="display:none;margin-top:10px;gap:6px;align-items:center;">
+        <input type="text" id="fpNewDirInput" placeholder="输入新建文件夹名称..." style="flex:1;border:1px solid var(--border-strong);border-radius:8px;padding:6px 10px;font-size:12px;" />
+        <button type="button" class="btn-secondary btn-sm" onclick="fpCreateDir()">新建文件夹</button>
+      </div>
+      <div id="fpStatusBar" class="fp-status hint">请选择目录</div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('folderPickerModal')">取消</button>
+        <button type="button" class="btn-primary" id="fpConfirmBtn" onclick="fpConfirmCurrent()">选用当前目录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Backup Modal -->
+  <div class="modal-backdrop" id="backupModal">
+    <div class="modal">
+      <h2>创建新备份</h2>
+      <div class="field">
+        <label>选择要备份的存档</label>
+        <select id="bkWorldSelect"></select>
+      </div>
+      <div class="field">
+        <label>备注名称</label>
+        <input type="text" id="bkNoteInput" placeholder="例如：探索新维度前 / 重大建筑改动前" maxlength="40" />
+        <div class="preset-row">
+          <button type="button" class="preset-chip" data-note="重大改动前">重大改动前</button>
+          <button type="button" class="preset-chip" data-note="探索新维度前">探索新维度前</button>
+          <button type="button" class="preset-chip" data-note="升级机器前">升级机器前</button>
+          <button type="button" class="preset-chip" data-note="每日手动存档">每日手动存档</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>保存格式</label>
+        <div class="radio-group">
+          <label class="radio-card">
+            <input type="radio" name="bkFormat" value="zip" checked />
+            <div>
+              <div class="radio-title">完整 ZIP 压缩包（默认，推荐）</div>
+              <div class="radio-desc">独立单文件，节省磁盘空间，写入后自动校验完整性</div>
+            </div>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="bkFormat" value="incremental" />
+            <div>
+              <div class="radio-title">增量备份（高级模式 · CAS 去重存储）</div>
+              <div class="radio-desc">首次创建完整基线，后续仅保存新增或修改的文件内容块，支持任意时间点直接恢复与空间节省统计</div>
+            </div>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="bkFormat" value="folder" />
+            <div>
+              <div class="radio-title">直接文件夹</div>
+              <div class="radio-desc">不压缩，速度更快，方便在资源管理器中直接浏览文件</div>
+            </div>
+          </label>
+        </div>
+      </div>
+      <div class="field">
+        <label>若与已有备份内容完全相同</label>
+        <div class="radio-group">
+          <label class="radio-card">
+            <input type="radio" name="bkDupPolicy" value="overwrite" checked />
+            <div>
+              <div class="radio-title">覆盖已有相同备份（去重省空间，推荐）</div>
+              <div class="radio-desc">写入新备份后，自动清理内容完全一致的旧备份（不影响回档前快照）</div>
+            </div>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="bkDupPolicy" value="keep_both" />
+            <div>
+              <div class="radio-title">新增副本（保留所有相同备份）</div>
+              <div class="radio-desc">即使存档内容相同，也保留为一条独立的新备份</div>
+            </div>
+          </label>
+        </div>
+      </div>
+      <div class="info-box">
+        <div>保存位置：<span class="mono" id="bkDestText"></span></div>
+        <div>包含内容：主世界存档（含内置模组数据），如存在 Xaero / JourneyMap 地图、NEI 等额外外部数据也会一并打包</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('backupModal')">取消</button>
+        <button type="button" class="btn-primary" id="btnStartBackup">开始备份</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Restore Confirm Modal -->
+  <div class="modal-backdrop" id="restoreModal">
+    <div class="modal">
+      <h2>确认回档</h2>
+      <div class="info-box" id="restoreSummaryBox"></div>
+      <div class="info-box" id="restorePreflightBox">正在预检依赖数据与磁盘空间...</div>
+      <div class="field">
+        <label>回档范围</label>
+        <div class="radio-group">
+          <label class="radio-card" id="modeFullCard">
+            <input type="radio" name="restoreMode" value="full" id="modeFullRadio" />
+            <div>
+              <div class="radio-title">完整回档（世界 + 地图 + 矿脉 + NEI + 领地）</div>
+              <div class="radio-desc" id="modeFullDesc">严格只替换对应存档数据，保留你的游戏客户端设置文件</div>
+            </div>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="restoreMode" value="world_only" id="modeWorldRadio" />
+            <div>
+              <div class="radio-title">仅回档主世界（saves/世界名）</div>
+              <div class="radio-desc">保留当前已经探索的旅行地图、矿脉标记和 NEI 书签</div>
+            </div>
+          </label>
+        </div>
+      </div>
+      <div class="warn-note" id="restoreAutoCloseBox">
+        <label style="margin-bottom:6px;">
+          <input type="checkbox" id="restoreAutoCloseChk" checked />
+          <span>检测到关联当前实例的 Minecraft 正在运行：回档前先尝试<strong>正常关闭游戏窗口</strong>（推荐）</span>
+        </label>
+        <label style="color:var(--red);">
+          <input type="checkbox" id="restoreAllowForceKillChk" />
+          <span>若 10 秒内未能正常退出，允许强制结束关联进程（可能导致未保存的游戏进度丢失）</span>
+        </label>
+      </div>
+      <div class="safe-note">
+        安全机制：回档前会自动把当前存档压缩备份到「MinecraftBackups」文件夹（以“回档前自动备份_”开头），且先解压校验后再原子替换，绝不残留新区块文件。
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('restoreModal')">取消</button>
+        <button type="button" class="btn-primary" id="btnConfirmRestore">确认开始回档</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Details & Note Modal -->
+  <div class="modal-backdrop" id="detailModal">
+    <div class="modal">
+      <h2>备份详情</h2>
+      <div class="info-box" id="detailInfoBox"></div>
+      <div class="field">
+        <label>自定义备注</label>
+        <input type="text" id="detailNoteInput" placeholder="输入备注信息..." maxlength="80" />
+      </div>
+      <div class="field">
+        <label>备份内包含的主要目录</label>
+        <div id="detailPathsBox" class="info-box mono" style="max-height:140px;overflow-y:auto;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('detailModal')">关闭</button>
+        <button type="button" class="btn-primary" id="btnSaveNote">保存备注</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirm Modal -->
+  <div class="modal-backdrop" id="deleteModal">
+    <div class="modal">
+      <h2>确认删除备份</h2>
+      <div class="info-box" id="deleteSummaryBox"></div>
+      <div style="font-size:13px;color:var(--red);">删除后无法找回该备份文件，不会影响你当前正在游玩的存档。</div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('deleteModal')">取消</button>
+        <button type="button" class="btn-danger-outline" id="btnConfirmDelete">确认删除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auto-Backup Settings Modal -->
+  <div class="modal-backdrop" id="autoBackupModal">
+    <div class="modal">
+      <h2>工具内置自动备份设置</h2>
+      <div class="field">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text);">
+          <input type="checkbox" id="abEnabledChk" />
+          <span><strong>启用工具内置定时自动备份</strong></span>
+        </label>
+      </div>
+      <div class="field">
+        <label>定时备份间隔</label>
+        <select id="abIntervalSel">
+          <option value="5">每 5 分钟</option>
+          <option value="10">每 10 分钟</option>
+          <option value="15" selected>每 15 分钟（推荐）</option>
+          <option value="30">每 30 分钟</option>
+          <option value="60">每 60 分钟</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>最多保留自动备份份数</label>
+        <select id="abMaxKeepSel">
+          <option value="5">最多保留 5 份</option>
+          <option value="10">最多保留 10 份</option>
+          <option value="12" selected>最多保留 12 份（推荐）</option>
+          <option value="20">最多保留 20 份</option>
+          <option value="30">最多保留 30 份</option>
+          <option value="0">不限制份数</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>若存档内容与已有备份完全相同</label>
+        <select id="abDupPolicySel">
+          <option value="skip" selected>自动跳过不重复生成</option>
+          <option value="overwrite">覆盖旧的相同工具自动备份</option>
+          <option value="keep_both">新增副本</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>自动备份存储模式</label>
+        <select id="abStorageFormatSel">
+          <option value="zip" selected>完整 ZIP 压缩包（默认）</option>
+          <option value="incremental">增量备份（CAS 高级去重模式）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text);">
+          <input type="checkbox" id="abExitBackupChk" checked />
+          <span>检测到游戏退出时自动补打一份完整备份（推荐）</span>
+        </label>
+      </div>
+      <div class="info-box" style="margin-top:8px;">
+        <div style="font-weight:700;margin-bottom:6px;">静默守护与随 MC 自动启动</div>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;margin-bottom:6px;">
+          <input type="checkbox" id="dmStartupChk" />
+          <span>随 Windows 开机静默驻留托盘</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;margin-bottom:8px;">
+          <input type="checkbox" id="dmAutoTrackChk" checked />
+          <span>自动识别并切换追踪已配置的游戏目录</span>
+        </label>
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">零常驻启动器联动命令（填入启动器“启动前执行命令”，游戏退出自动补打备份后随即退出）：</div>
+        <div style="display:flex;gap:6px;">
+          <input type="text" id="dmWatchCmdInput" class="mono" readonly style="flex:1;font-size:11px;padding:5px 8px;border:1px solid var(--border-strong);border-radius:6px;background:#fff;" />
+          <button type="button" class="btn-secondary btn-sm" onclick="copyWatchOnceCmd()">复制</button>
+        </div>
+      </div>
+      <div class="safe-note">
+        安全说明：自动备份全程以只读共享模式读取文件并跳过 session.lock，不会干扰正在运行的游戏；超出保留上限时只会清理「工具自动备份」，绝不会删除你的手动备份或回档前快照。
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('autoBackupModal')">取消</button>
+        <button type="button" class="btn-primary" onclick="saveAutoBackupSettings()">保存自动备份设置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Archive Diff Comparison Modal -->
+  <div class="modal-backdrop" id="diffModal">
+    <div class="modal" style="max-width:860px;">
+      <h2>存档差异比较</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-bottom:12px;">
+        <div class="field" style="margin-bottom:0;">
+          <label>基准备份</label>
+          <select id="diffBaseSel"></select>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label>目标备份</label>
+          <select id="diffTargetSel"></select>
+        </div>
+        <button type="button" class="btn-primary" id="btnRunDiff" onclick="runDiffComparison()">开始对比</button>
+      </div>
+      <div id="diffResultWrap" style="display:none;">
+        <div class="info-box" id="diffSummaryBox"></div>
+        <div class="info-box" id="diffNbtBox" style="display:none;background:var(--primary-soft);border-color:#bfdbfe;"></div>
+        <div class="tabs" id="diffCatTabs" style="margin-bottom:10px;"></div>
+        <div id="diffFileList" style="max-height:320px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:4px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('diffModal')">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- World / Backup Content Preview Modal -->
+  <div class="modal-backdrop" id="previewModal">
+    <div class="modal" style="max-width:760px;">
+      <h2 id="previewModalTitle">存档内容预览</h2>
+      <div id="previewModalBody">正在只读解析 NBT 存档信息...</div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('previewModal')">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Force Kill Confirm Modal -->
+  <div class="modal-backdrop" id="forceKillModal">
+    <div class="modal">
+      <h2>确认强制结束游戏进程</h2>
+      <div class="info-box" id="forceKillInfoBox"></div>
+      <div class="warn-note show" style="color:var(--red);background:var(--red-soft);border-color:#fecaca;">
+        强制结束进程不会等待游戏保存当前区块与玩家数据，建议先尝试「正常关闭游戏」。确认仅结束已严格关联到当前实例目录的 Minecraft 进程吗？
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('forceKillModal')">取消</button>
+        <button type="button" class="btn-danger-outline" onclick="confirmForceKill()">确认强制结束</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Integrity Check Modal -->
+  <div class="modal-backdrop" id="integrityModal">
+    <div class="modal" style="max-width:720px;">
+      <h2>备份完整性校验与定期巡检</h2>
+      <div class="info-box" id="integritySummaryBox">正在加载校验状态...</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+          <input type="checkbox" id="icEnabledChk" />
+          <span>启用定期自动完整性巡检</span>
+          <select id="icIntervalSel" style="border:1px solid var(--border-strong);border-radius:6px;padding:3px 6px;font-size:12px;">
+            <option value="12">每 12 小时</option>
+            <option value="24">每 24 小时</option>
+            <option value="72">每 3 天</option>
+            <option value="168">每 7 天</option>
+          </select>
+          <button type="button" class="btn-secondary btn-sm" onclick="saveIntegrityConfig()">保存周期</button>
+        </label>
+        <button type="button" class="btn-primary btn-sm" id="btnRunAllIntegrity" onclick="runAllIntegrityCheck()">立即全面校验全部备份</button>
+      </div>
+      <div id="integrityListBox" style="max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('integrityModal')">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Deduplicate Modal -->
+  <div class="modal-backdrop" id="dedupeModal">
+    <div class="modal" style="max-width:660px;">
+      <h2>重复存档检查与去重</h2>
+      <div id="dedupeSummary" class="info-box">正在扫描全部备份的文件内容指纹...</div>
+      <div id="dedupeBody" style="max-height:330px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('dedupeModal')">关闭</button>
+        <button type="button" class="btn-danger-outline" id="btnConfirmDedupe" style="display:none;" onclick="executeDedupe()">清理选中的重复备份</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Progress Modal -->
+  <div class="modal-backdrop" id="jobModal">
+    <div class="modal">
+      <h2 id="jobTitle">正在处理...</h2>
+      <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600;">
+        <span id="jobStage">准备中</span>
+        <span id="jobPercent">0%</span>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar" id="jobBar"></div></div>
+      <div id="jobMsg" style="font-size:13px;margin-bottom:10px;"></div>
+      <div class="log-box" id="jobLogs"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" id="btnJobClose" style="display:none;" onclick="closeModal('jobModal')">完成并关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let state = null;
+    let currentFilter = 'all';
+    let restoreTarget = null;
+    let detailTarget = null;
+    let deleteTarget = null;
+    let pollTimer = null;
+    let jobPollTimer = null;
+
+    function esc(str) {
+      if (str === null || str === undefined) return '';
+      return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+
+    function fmtSize(bytes) {
+      if (!bytes || bytes <= 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+      let i = 0, val = bytes;
+      while (val >= 1024 && i < units.length - 1) { val /= 1024; i++; }
+      return `${val.toFixed(i >= 2 ? 1 : 0)} ${units[i]}`;
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (isNaN(d)) return iso;
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    }
+
+    function relTime(iso) {
+      const d = new Date(iso);
+      if (isNaN(d)) return '';
+      const sec = Math.floor((Date.now() - d.getTime()) / 1000);
+      if (sec < 0) return '刚刚';
+      if (sec < 60) return '刚刚';
+      const min = Math.floor(sec / 60);
+      if (min < 60) return `${min} 分钟前`;
+      const hr = Math.floor(min / 60);
+      if (hr < 24) return `${hr} 小时前`;
+      const day = Math.floor(hr / 24);
+      if (day < 30) return `${day} 天前`;
+      return `${Math.floor(day / 30)} 个月前`;
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    function renderModules(m) {
+      if (!m) return '';
+      const defs = [
+        ['主世界', m.world],
+        ['JourneyMap 地图', m.journeyMap],
+        ['Xaero 地图', m.xaeroMap],
+        ['NEI', m.nei],
+        ['矿脉勘探', m.visualProspecting],
+        ['神秘节点', m.tcNodeTracker],
+        ['领地', m.serverUtilities]
+      ];
+      return defs
+        .filter(([, on]) => Boolean(on))
+        .map(([label]) => `<span class="mod-tag">${label}</span>`)
+        .join('');
+    }
+
+    function sourceBadgeClass(b) {
+      if (b.kind === 'pre_rollback') return 'badge-pre';
+      if (b.kind === 'auto_tool') return 'badge-autotool';
+      if (b.source === 'primary') return 'badge-primary';
+      if (b.source === 'auto') return 'badge-auto';
+      return 'badge-legacy';
+    }
+
+    function setPageLoading(show, text) {
+      const el = document.getElementById('pageLoadingOverlay');
+      const txtEl = document.getElementById('pageLoadingText');
+      if (!el) return;
+      if (text && txtEl) txtEl.textContent = text;
+      if (show) {
+        el.classList.add('show');
+        el.setAttribute('aria-busy', 'true');
+      } else {
+        el.classList.remove('show');
+        el.setAttribute('aria-busy', 'false');
+      }
+    }
+
+    async function loadOverview(forceRefresh = false, showOverlay = false, overlayText = '正在加载存档数据...') {
+      if (showOverlay) setPageLoading(true, overlayText);
+      try {
+        const res = await fetch(forceRefresh ? '/api/overview?refresh=1' : '/api/overview');
+        if (!res.ok) throw new Error('加载失败');
+        state = await res.json();
+        renderAll();
+        if (state.activeJob && !jobPollTimer) {
+          showJobModal(state.activeJob);
+          startJobPolling(state.activeJob.id);
+        }
+      } catch (e) {
+        console.error(e);
+      } finally {
+        if (showOverlay) setPageLoading(false);
+      }
+    }
+
+    function renderAll() {
+      if (!state) return;
+
+      const setupPanel = document.getElementById('setupPanel');
+      const mainWorkspace = document.getElementById('mainWorkspace');
+
+      if (!state.isConfigured) {
+        setupPanel.style.display = 'block';
+        mainWorkspace.style.display = 'none';
+        document.getElementById('primaryDirText').textContent = '未配置';
+        document.getElementById('driveFreeText').textContent = '-';
+        document.getElementById('totalBackupText').textContent = '-';
+        const badge = document.getElementById('gameBadge');
+        badge.className = 'status-pill safe';
+        badge.innerHTML = '<span class="dot"></span>等待选择游戏目录';
+        document.getElementById('btnNewBackup').disabled = true;
+        document.getElementById('btnOpenBackupDir').disabled = true;
+        loadDiscoveredRootsInto('setupDiscoverWrap', 'setupDiscoverList', 'setupRootInput');
+        return;
+      }
+
+      setupPanel.style.display = 'none';
+      mainWorkspace.style.display = 'block';
+      document.getElementById('btnOpenBackupDir').disabled = false;
+
+      document.getElementById('primaryDirText').textContent = state.primaryBackupDir;
+      document.getElementById('driveFreeText').textContent = `${fmtSize(state.driveFreeBytes)} (${state.driveName})`;
+      document.getElementById('totalBackupText').textContent = fmtSize(state.totalBackupsBytes);
+      document.getElementById('bkDestText').textContent = state.primaryBackupDir;
+
+      const recEl = document.getElementById('recoveryNoticeBanner');
+      if (state.recoveryNotice) {
+        recEl.style.display = 'block';
+        recEl.textContent = state.recoveryNotice;
+      } else {
+        recEl.style.display = 'none';
+      }
+
+      const isRunning = state.gameStatus.isRunning;
+      const badge = document.getElementById('gameBadge');
+      badge.className = `status-pill ${isRunning ? 'danger' : 'safe'}`;
+      badge.innerHTML = `<span class="dot"></span>${isRunning ? '游戏运行中（可回档自动关游戏）' : '游戏未运行 · 安全'}`;
+
+      const alert = document.getElementById('runningAlert');
+      const sigList = document.getElementById('runningSignals');
+      if (isRunning) {
+        alert.classList.add('show');
+        sigList.innerHTML = state.gameStatus.signals.map(s => `<li>${esc(s)}</li>`).join('');
+      } else {
+        alert.classList.remove('show');
+      }
+
+      document.getElementById('btnNewBackup').disabled = isRunning || state.liveWorlds.length === 0;
+
+      const primaryCount = (state.backups || []).filter(b => b.source === 'primary').length;
+      const firstBanner = document.getElementById('firstBackupBanner');
+      const initBtn = document.getElementById('btnInitialBackup');
+      if (state.isConfigured && (state.liveWorlds || []).length > 0 && primaryCount === 0) {
+        firstBanner.style.display = 'block';
+        initBtn.disabled = isRunning;
+        initBtn.title = isRunning ? '请先关闭游戏' : '';
+      } else {
+        firstBanner.style.display = 'none';
+      }
+
+      renderAutoBackupStrip();
+      renderStorageStatsStrip();
+      renderWorlds();
+      renderFilters();
+      renderBackups();
+    }
+
+    function renderStorageStatsStrip() {
+      const strip = document.getElementById('storageStatsStrip');
+      const sumEl = document.getElementById('storageStatsSummary');
+      const st = state && state.storageStats;
+      if (!st || st.casSnapshotCount === 0) {
+        strip.style.display = 'none';
+        return;
+      }
+      strip.style.display = 'block';
+      sumEl.innerHTML = `
+        <span><strong>CAS 增量空间对比：</strong>共 ${st.casSnapshotCount} 个时间点（${st.casUniqueBlobCount} 个去重内容块）</span>
+        <span>逻辑总大小：<strong>${fmtSize(st.casLogicalTotalBytes)}</strong></span>
+        <span>等量全量 ZIP 预估：<strong>${fmtSize(st.casEstimatedFullZipBytes)}</strong></span>
+        <span>CAS 实际磁盘占用：<strong style="color:var(--green);">${fmtSize(st.casPhysicalBytes)}</strong></span>
+        <span>已节省空间：<strong style="color:var(--primary);">${fmtSize(st.casSavedBytes)} (${st.casSavingsPercent}%)</strong></span>
+      `;
+    }
+
+    function renderAutoBackupStrip() {
+      const ab = state.autoBackup;
+      const sumEl = document.getElementById('autoBackupSummary');
+      const trigBtn = document.getElementById('btnTriggerAutoNow');
+      if (!ab) return;
+
+      trigBtn.disabled = (state.liveWorlds || []).length === 0;
+      const modAutoCount = (state.backups || []).filter(b => b.source === 'auto').length;
+
+      if (!ab.enabled) {
+        const hint = modAutoCount === 0
+          ? '<span style="color:var(--amber);margin-left:6px;">（当前游戏未检测到自带备份 Mod，建议开启）</span>'
+          : '<span style="color:var(--text-muted);margin-left:6px;">（当前目录已有 Mod 备份，可按需开启）</span>';
+        sumEl.innerHTML = `<strong>工具自动备份：未开启</strong>${hint}`;
+      } else {
+        const keepText = ab.maxKeepCount > 0 ? `最多保留 ${ab.maxKeepCount} 份` : '不限份数';
+        const exitText = ab.backupOnGameExit ? ' · 退游自动备份' : '';
+        const lastText = ab.lastAutoBackupAt ? ` · 上次：${fmtTime(ab.lastAutoBackupAt).slice(11)}` : '';
+        const msgText = ab.lastMessage ? ` <span style="color:var(--text-muted);">（${esc(ab.lastMessage)}）</span>` : '';
+        sumEl.innerHTML = `<span style="color:var(--green);font-weight:700;">● 工具自动备份已开启</span> · 每 ${ab.intervalMinutes} 分钟 · ${keepText}${exitText}${lastText}${msgText}`;
+      }
+    }
+
+    function renderWorlds() {
+      const worlds = state.liveWorlds || [];
+      document.getElementById('worldCount').textContent = worlds.length;
+      const grid = document.getElementById('worldGrid');
+      if (worlds.length === 0) {
+        grid.innerHTML = `<div class="empty-box">当前 saves 文件夹中未检测到可用世界存档（不含 level.dat）。</div>`;
+        return;
+      }
+
+      const isRunning = state.gameStatus.isRunning;
+      grid.innerHTML = worlds.map(w => {
+        const lvl = w.levelInfo || {};
+        const dayText = lvl.inGameDays !== null && lvl.inGameDays !== undefined ? `第 ${lvl.inGameDays} 天` : '未知';
+        const modeText = lvl.gameTypeLabel || '未知';
+        const verChip = lvl.mcVersion ? `<span class="badge badge-fmt">MC ${esc(lvl.mcVersion)}</span>` : '';
+        const internalName = lvl.levelName && lvl.levelName !== w.folderName ? `（显示名：${esc(lvl.levelName)}）` : '';
+
+        return `
+          <div class="card">
+            <div class="world-card-top">
+              <div>
+                <h3 class="world-name">${esc(w.folderName)} ${verChip} <span style="font-size:12px;font-weight:400;color:var(--text-muted)">${internalName}</span></h3>
+                <div class="world-sub">最后游玩：${fmtTime(w.lastModifiedAt)}（${relTime(w.lastModifiedAt)}）</div>
+              </div>
+              <div class="actions">
+                <button class="btn-primary btn-sm" ${isRunning ? 'disabled title="请先关闭游戏"' : ''} onclick="openCreateBackupModal('${esc(w.folderName)}')">备份此存档</button>
+                <button class="btn-secondary btn-sm" onclick="openWorldPreview('${esc(w.folderName)}')">内容预览</button>
+                <button class="btn-secondary btn-sm" onclick="openExplorer('${esc(w.fullPath.replace(/\\/g, '\\\\'))}', false)">打开目录</button>
+              </div>
+            </div>
+            <div class="kv-row">
+              <div class="kv-item"><span class="label">游戏内天数:</span><strong>${dayText}</strong></div>
+              <div class="kv-item"><span class="label">模式:</span><strong>${esc(modeText)}</strong></div>
+              <div class="kv-item"><span class="label">占用大小:</span><strong>${fmtSize(w.sizeBytes)}</strong></div>
+              <div class="kv-item"><span class="label">文件数:</span><strong>${w.fileCount}</strong></div>
+            </div>
+            <div class="modules-row">${renderModules(w.availableModules)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderFilters() {
+      const list = state.backups || [];
+      const counts = {
+        all: list.length,
+        primary: list.filter(b => b.source === 'primary' && b.kind === 'manual').length,
+        auto: list.filter(b => b.source === 'auto' || b.kind === 'auto_tool').length,
+        pre_rollback: list.filter(b => b.kind === 'pre_rollback').length,
+        legacy: list.filter(b => b.source === 'legacy_manual').length
+      };
+      const defs = [
+        ['all', '全部'],
+        ['primary', '手动备份'],
+        ['auto', '自动备份'],
+        ['pre_rollback', '回档前快照'],
+        ['legacy', '历史手动']
+      ];
+      document.getElementById('filterTabs').innerHTML = defs.map(([key, label]) => `
+        <button class="tab-btn ${currentFilter === key ? 'active' : ''}" onclick="setFilter('${key}')">
+          ${label} (${counts[key]})
+        </button>
+      `).join('');
+
+      const worldSel = document.getElementById('worldFilterSel');
+      const worldNames = Array.from(new Set(list.map(b => b.worldName).filter(Boolean))).sort();
+      if (worldNames.length > 1) {
+        const prev = worldSel.value || 'all';
+        worldSel.style.display = 'inline-block';
+        worldSel.innerHTML = `<option value="all">全部世界 (${worldNames.length})</option>` +
+          worldNames.map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('');
+        worldSel.value = worldNames.includes(prev) ? prev : 'all';
+      } else {
+        worldSel.style.display = 'none';
+        worldSel.value = 'all';
+      }
+    }
+
+    function setFilter(key) {
+      currentFilter = key;
+      renderFilters();
+      renderBackups();
+    }
+
+    function dayGroupLabel(iso) {
+      const d = new Date(iso);
+      if (isNaN(d)) return '未知日期';
+      const now = new Date();
+      const p = n => String(n).padStart(2, '0');
+      const key = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+      const todayKey = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+      const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      const yestKey = `${yest.getFullYear()}-${p(yest.getMonth() + 1)}-${p(yest.getDate())}`;
+      if (key === todayKey) return `今天 · ${key}`;
+      if (key === yestKey) return `昨天 · ${key}`;
+      return key;
+    }
+
+    function timelineDotClass(b) {
+      if (b.kind === 'pre_rollback') return 'dot-pre';
+      if (b.format === 'incremental') return 'dot-inc';
+      if (b.source === 'auto' || b.kind === 'auto_tool') return 'dot-auto';
+      return 'dot-primary';
+    }
+
+    async function verifySingleBackup(id) {
+      showToast('正在校验该备份完整性...');
+      try {
+        const res = await fetch('/api/integrity/check', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ backupId: id })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          showToast('✓ 该备份校验完整无损');
+        } else {
+          showToast(`✗ 校验失败：${(data.item && data.item.error) || data.error || '文件已损坏'}`);
+        }
+        await loadOverview(false);
+      } catch {
+        showToast('校验请求失败');
+      }
+    }
+
+    function renderBackups() {
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const storageFilter = (document.getElementById('storageFilterSel')?.value) || 'all';
+      const worldFilter = (document.getElementById('worldFilterSel')?.value) || 'all';
+      let list = state.backups || [];
+
+      if (currentFilter === 'primary') list = list.filter(b => b.source === 'primary' && b.kind === 'manual');
+      else if (currentFilter === 'auto') list = list.filter(b => b.source === 'auto' || b.kind === 'auto_tool');
+      else if (currentFilter === 'pre_rollback') list = list.filter(b => b.kind === 'pre_rollback');
+      else if (currentFilter === 'legacy') list = list.filter(b => b.source === 'legacy_manual');
+
+      if (storageFilter === 'full') list = list.filter(b => b.format !== 'incremental');
+      else if (storageFilter === 'incremental') list = list.filter(b => b.format === 'incremental');
+
+      if (worldFilter !== 'all') list = list.filter(b => b.worldName === worldFilter);
+
+      if (q) {
+        list = list.filter(b => {
+          const lvl = b.levelInfo || {};
+          return b.name.toLowerCase().includes(q) ||
+            (b.note || '').toLowerCase().includes(q) ||
+            b.worldName.toLowerCase().includes(q) ||
+            (b.sourceLabel || '').toLowerCase().includes(q) ||
+            (lvl.mcVersion || '').toLowerCase().includes(q) ||
+            (lvl.gameTypeLabel || '').toLowerCase().includes(q) ||
+            fmtTime(b.createdAt).includes(q);
+        });
+      }
+
+      document.getElementById('backupCount').textContent = list.length;
+      const container = document.getElementById('backupList');
+      if (list.length === 0) {
+        container.innerHTML = `<div class="empty-box">时间线中没有符合条件的备份记录。</div>`;
+        return;
+      }
+
+      const isRunning = state.gameStatus.isRunning;
+      const groups = [];
+      const groupMap = new Map();
+      list.forEach(b => {
+        const gLabel = dayGroupLabel(b.createdAt);
+        if (!groupMap.has(gLabel)) {
+          const arr = [];
+          groupMap.set(gLabel, arr);
+          groups.push([gLabel, arr]);
+        }
+        groupMap.get(gLabel).push(b);
+      });
+
+      container.innerHTML = groups.map(([gLabel, items]) => {
+        const nodesHtml = items.map(b => {
+          const lvl = b.levelInfo || {};
+          const dayStr = lvl.inGameDays !== null && lvl.inGameDays !== undefined ? `第 ${lvl.inGameDays} 天` : '-';
+          const modeStr = lvl.gameTypeLabel ? (lvl.hardcore ? `${lvl.gameTypeLabel}(极限)` : lvl.gameTypeLabel) : '未知';
+          const verBadge = lvl.mcVersion
+            ? `<span class="badge badge-fmt">MC ${esc(lvl.mcVersion)}</span>`
+            : `<span class="badge badge-fmt" title="1.8.9 及更早版本 level.dat 无精确版本字段">MC ≤1.8.9</span>`;
+          const integrityBadge = b.integrityStatus === 'ok'
+            ? '<span class="badge badge-primary">✓ 已校验</span>'
+            : (b.integrityStatus === 'corrupted' ? '<span class="badge" style="background:var(--red-soft);color:var(--red);">✗ 检测到损坏</span>' : '');
+          const isInc = b.format === 'incremental';
+          const fmtLabel = isInc
+            ? (b.storageMode === 'cas_full' ? '增量基线' : '增量备份')
+            : (b.format === 'zip' ? '完整 ZIP' : '完整文件夹');
+          const fmtClass = isInc ? 'badge-inc' : 'badge-fmt';
+          const noteText = b.note ? esc(b.note) : (b.layout !== 'full' ? '仅主世界备份' : '完整备份');
+          const deltaInfo = isInc
+            ? `<span>逻辑大小：<strong>${fmtSize(b.logicalSizeBytes || 0)}</strong>（本次增量 ${fmtSize(b.deltaSizeBytes || 0)} · +${b.addedFiles || 0}/~${b.modifiedFiles || 0}/-${b.deletedFiles || 0}）</span>`
+            : `<span>大小：<strong>${fmtSize(b.sizeBytes)}</strong></span>`;
+
+          return `
+            <div class="timeline-node">
+              <span class="timeline-dot ${timelineDotClass(b)}"></span>
+              <div class="backup-card">
+                <div class="backup-main">
+                  <div class="backup-head">
+                    <span class="backup-time">${fmtTime(b.createdAt)}</span>
+                    <span class="rel-time">${relTime(b.createdAt)}</span>
+                    <span class="badge ${sourceBadgeClass(b)}">${esc(b.sourceLabel)}</span>
+                    <span class="badge ${fmtClass}">${fmtLabel}</span>
+                    ${verBadge}
+                    ${integrityBadge}
+                  </div>
+                  <div class="backup-title-row">
+                    <span class="backup-note">${noteText}</span>
+                    <span class="backup-filename mono">${esc(b.relativePath)}</span>
+                  </div>
+                  <div class="backup-stats">
+                    <span>目标世界：<strong>${esc(b.worldName)}</strong></span>
+                    <span>游戏天数：<strong>${dayStr}</strong></span>
+                    <span>模式：<strong>${esc(modeStr)}</strong></span>
+                    ${deltaInfo}
+                    <span>文件数：<strong>${b.fileCount}</strong></span>
+                  </div>
+                  <div class="modules-row">${renderModules(b.modules)}</div>
+                </div>
+                <div class="backup-actions">
+                  <button class="btn-primary btn-sm" onclick="openRestoreModal('${b.id}')">回档到此时间点</button>
+                  <button class="btn-secondary btn-sm" onclick="openBackupPreview('${b.id}')">预览</button>
+                  <button class="btn-secondary btn-sm" onclick="openDiffModal('${b.id}')">对比</button>
+                  <button class="btn-ghost btn-sm" onclick="verifySingleBackup('${b.id}')">校验</button>
+                  <button class="btn-secondary btn-sm" onclick="openDetailModal('${b.id}')">详情/备注</button>
+                  <button class="btn-ghost btn-sm" onclick="openBackupLocation('${b.id}')">定位</button>
+                  <button class="btn-danger-outline btn-sm" ${isRunning ? 'disabled title="请先关闭游戏"' : ''} onclick="openDeleteModal('${b.id}')">删除</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="timeline-day">
+            <div class="timeline-day-head"><span>${esc(gLabel)}</span><span class="count-chip">${items.length} 个时间点</span></div>
+            <div class="timeline-rail">${nodesHtml}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openCreateBackupModal(preselectedWorld) {
+      const sel = document.getElementById('bkWorldSelect');
+      const worlds = state.liveWorlds || [];
+      sel.innerHTML = worlds.map(w => `<option value="${esc(w.folderName)}">${esc(w.folderName)}（${fmtSize(w.sizeBytes)}）</option>`).join('');
+      if (preselectedWorld) sel.value = preselectedWorld;
+      document.getElementById('bkNoteInput').value = '';
+      openModal('backupModal');
+    }
+
+    function openRestoreModal(id) {
+      const b = (state.backups || []).find(x => x.id === id);
+      if (!b) return;
+      restoreTarget = b;
+      const lvl = b.levelInfo || {};
+      const dayStr = lvl.inGameDays !== null && lvl.inGameDays !== undefined ? `第 ${lvl.inGameDays} 天` : '未知';
+
+      document.getElementById('restoreSummaryBox').innerHTML = `
+        <div><strong>备份时间：</strong>${fmtTime(b.createdAt)}（${relTime(b.createdAt)}）</div>
+        <div><strong>备份来源：</strong>${esc(b.sourceLabel)} · ${b.format === 'zip' ? 'ZIP' : '文件夹'}</div>
+        <div><strong>目标存档：</strong>${esc(b.worldName)}（游戏内${dayStr}，${fmtSize(b.sizeBytes)}）</div>
+        <div><strong>备注/路径：</strong>${esc(b.note || b.relativePath)}</div>
+      `;
+
+      const fullCard = document.getElementById('modeFullCard');
+      const fullRadio = document.getElementById('modeFullRadio');
+      const worldRadio = document.getElementById('modeWorldRadio');
+      const fullDesc = document.getElementById('modeFullDesc');
+
+      if (b.layout === 'full') {
+        fullCard.classList.remove('disabled');
+        fullRadio.disabled = false;
+        fullRadio.checked = true;
+        fullDesc.textContent = '还原主世界及随同备份的地图/模组数据（保留你的客户端设置）';
+      } else {
+        fullCard.classList.add('disabled');
+        fullRadio.disabled = true;
+        worldRadio.checked = true;
+        fullDesc.textContent = '该备份仅包含主世界文件夹，因此只能使用「仅回档主世界」模式';
+      }
+
+      const autoBox = document.getElementById('restoreAutoCloseBox');
+      const autoChk = document.getElementById('restoreAutoCloseChk');
+      const forceChk = document.getElementById('restoreAllowForceKillChk');
+      forceChk.checked = false;
+      if (state.gameStatus && state.gameStatus.isRunning) {
+        autoBox.classList.add('show');
+        autoChk.checked = true;
+      } else {
+        autoBox.classList.remove('show');
+        autoChk.checked = true;
+      }
+
+      openModal('restoreModal');
+      loadRestorePreflight(b.id, b.layout === 'full' ? 'full' : 'world_only');
+    }
+
+    async function loadRestorePreflight(backupId, mode) {
+      const box = document.getElementById('restorePreflightBox');
+      const confirmBtn = document.getElementById('btnConfirmRestore');
+      box.innerHTML = '正在检查目标备份依赖数据并预估所需磁盘空间...';
+      confirmBtn.disabled = false;
+      try {
+        const res = await fetch(`/api/restore/preflight?backupId=${encodeURIComponent(backupId)}&mode=${encodeURIComponent(mode)}`);
+        const pf = await res.json();
+        if (!res.ok) {
+          box.innerHTML = `<span style="color:var(--red);">预检失败：${esc(pf.error || '未知错误')}</span>`;
+          return;
+        }
+        const driveLines = (pf.driveChecks || []).map(d =>
+          `<div>磁盘 ${esc(d.driveName)}：可用 <strong>${fmtSize(d.freeBytes)}</strong> / 预估需 <strong>${fmtSize(d.requiredBytes)}</strong> ${d.hasEnoughSpace ? '<span style="color:var(--green);">✓ 充足</span>' : '<span style="color:var(--red);">✗ 不足</span>'}</div>`
+        ).join('');
+        const errLines = (pf.errors || []).map(e => `<div style="color:var(--red);font-weight:600;">✗ ${esc(e)}</div>`).join('');
+        const warnLines = (pf.warnings || []).map(w => `<div style="color:var(--amber);">⚠ ${esc(w)}</div>`).join('');
+        box.innerHTML = `
+          <div><strong>回档预检：</strong>待恢复解压体积 ${fmtSize(pf.backupUncompressedBytes)} · 回档前快照预估 ${fmtSize(pf.liveWorldBytes)}</div>
+          ${driveLines}
+          ${warnLines}
+          ${errLines}
+        `;
+        confirmBtn.disabled = !pf.ready;
+      } catch {
+        box.innerHTML = '<span style="color:var(--amber);">预检请求异常，回档启动时仍将强制执行空间与完整性检查</span>';
+      }
+    }
+
+    function openDetailModal(id) {
+      const b = (state.backups || []).find(x => x.id === id);
+      if (!b) return;
+      detailTarget = b;
+      const lvl = b.levelInfo || {};
+      document.getElementById('detailInfoBox').innerHTML = `
+        <div><strong>备份名称：</strong><span class="mono">${esc(b.name)}</span></div>
+        <div><strong>完整路径：</strong><span class="mono" style="word-break:break-all;">${esc(b.fullPath)}</span></div>
+        <div><strong>创建时间：</strong>${fmtTime(b.createdAt)}</div>
+        <div><strong>存档内最后游玩：</strong>${lvl.lastPlayedAt ? fmtTime(lvl.lastPlayedAt) : '未知'}</div>
+        <div><strong>MC 版本 / 天数 / 模式：</strong>${lvl.mcVersion ? 'MC ' + esc(lvl.mcVersion) : '1.8 或更早'} / ${lvl.inGameDays !== null && lvl.inGameDays !== undefined ? '第 ' + lvl.inGameDays + ' 天' : '未知'} / ${esc(lvl.gameTypeLabel || '未知')}</div>
+        <div><strong>体积 / 文件数：</strong>${fmtSize(b.sizeBytes)} / ${b.fileCount} 个文件</div>
+      `;
+      document.getElementById('detailNoteInput').value = b.note || '';
+      document.getElementById('detailPathsBox').innerHTML = (b.includedPaths || []).map(p => esc(p)).join('<br/>') || '-';
+      openModal('detailModal');
+    }
+
+    function openDeleteModal(id) {
+      const b = (state.backups || []).find(x => x.id === id);
+      if (!b) return;
+      deleteTarget = b;
+      document.getElementById('deleteSummaryBox').innerHTML = `
+        <div><strong>备份：</strong>${esc(b.name)}</div>
+        <div><strong>时间：</strong>${fmtTime(b.createdAt)}</div>
+        <div><strong>大小：</strong>${fmtSize(b.sizeBytes)}</div>
+      `;
+      openModal('deleteModal');
+    }
+
+    async function openExplorer(path, selectItem) {
+      await fetch('/api/open-path', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path, selectItem })
+      });
+    }
+
+    function openBackupLocation(id) {
+      const b = (state.backups || []).find(x => x.id === id);
+      if (b) openExplorer(b.fullPath, true);
+    }
+
+    function showJobModal(job) {
+      document.getElementById('jobTitle').textContent = job.type === 'restore' ? '正在执行安全回档' : '正在创建存档备份';
+      document.getElementById('btnJobClose').style.display = 'none';
+      updateJobUI(job);
+      openModal('jobModal');
+    }
+
+    function updateJobUI(job) {
+      document.getElementById('jobStage').textContent = job.stage || '处理中';
+      document.getElementById('jobPercent').textContent = `${job.percent || 0}%`;
+      const bar = document.getElementById('jobBar');
+      bar.style.width = `${job.percent || 0}%`;
+      bar.className = 'progress-bar' + (job.status === 'completed' ? ' ok' : (job.status === 'failed' ? ' err' : ''));
+      document.getElementById('jobMsg').textContent = job.message || '';
+      const logsEl = document.getElementById('jobLogs');
+      logsEl.textContent = (job.logs || []).join('\n');
+      logsEl.scrollTop = logsEl.scrollHeight;
+
+      if (job.status === 'completed' || job.status === 'failed') {
+        document.getElementById('btnJobClose').style.display = 'inline-flex';
+      }
+    }
+
+    function startJobPolling(jobId) {
+      if (jobPollTimer) clearInterval(jobPollTimer);
+      jobPollTimer = setInterval(async () => {
+        try {
+          const res = await fetch(`/api/jobs/${jobId}`);
+          if (!res.ok) return;
+          const job = await res.json();
+          updateJobUI(job);
+          if (job.status === 'completed' || job.status === 'failed') {
+            clearInterval(jobPollTimer);
+            jobPollTimer = null;
+            await loadOverview(true);
+            showToast(job.status === 'completed' ? '操作完成' : '操作失败，请查看日志');
+          }
+        } catch (e) { console.error(e); }
+      }, 350);
+    }
+
+    let fpTargetInputId = null;
+    let fpMode = 'game';
+    let fpState = null;
+    let fpHintDismissed = false;
+
+    function dismissFpStatus() {
+      fpHintDismissed = true;
+      const statusBar = document.getElementById('fpStatusBar');
+      if (statusBar) statusBar.style.display = 'none';
+    }
+
+    function setFpStatus(kind, content, isHtml = false) {
+      const statusBar = document.getElementById('fpStatusBar');
+      if (!statusBar) return;
+      if (kind === 'hint' && fpHintDismissed) {
+        statusBar.style.display = 'none';
+        return;
+      }
+      statusBar.style.display = 'flex';
+      statusBar.className = `fp-status ${kind}`;
+      const body = isHtml ? content : esc(content);
+      statusBar.innerHTML = `<span>${body}</span><button type="button" class="fp-status-close" title="关闭提示" aria-label="关闭提示" onclick="dismissFpStatus()">×</button>`;
+    }
+
+    function openFolderPicker(targetInputId, mode) {
+      fpTargetInputId = targetInputId;
+      fpMode = mode;
+      fpHintDismissed = false;
+      document.getElementById('fpTitle').textContent = mode === 'game'
+        ? '选择 Minecraft 游戏目录'
+        : '选择备份保存目录';
+
+      setFpStatus('hint', '正在读取目录...');
+      document.getElementById('fpConfirmBtn').disabled = true;
+      document.getElementById('fpMkdirRow').style.display = 'none';
+      if (mode !== 'game') {
+        document.getElementById('fpDiscoverWrap').style.display = 'none';
+      }
+
+      const curVal = (document.getElementById(targetInputId).value || '').trim();
+      const startPath = /^[a-zA-Z]:[\\/]/.test(curVal) ? curVal : ((state && state.gtnhRoot) || '');
+      document.getElementById('fpNewDirInput').value = '';
+      openModal('folderPickerModal');
+      loadFolderPicker(startPath, true);
+    }
+
+    async function loadFolderPicker(path, includeDiscovered = false) {
+      const listEl = document.getElementById('fpList');
+      listEl.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:13px;">正在读取目录...</div>';
+      try {
+        const qs = new URLSearchParams({ path: path || '', includeDiscovered: includeDiscovered ? '1' : '0' });
+        const res = await fetch(`/api/fs/list?${qs.toString()}`);
+        let data = {};
+        try { data = await res.json(); } catch { }
+        if (!res.ok) {
+          if (path) {
+            await loadFolderPicker('', includeDiscovered);
+            showToast(data.error || '目录不存在，已切回磁盘列表');
+          } else {
+            const errMsg = data.error || '读取目录失败';
+            listEl.innerHTML = `<div style="padding:20px;text-align:center;color:var(--red);font-size:13px;">${esc(errMsg)}<div style="margin-top:10px;"><button type="button" class="btn-secondary btn-sm" onclick="loadFolderPicker('', true)">重新尝试</button></div></div>`;
+            setFpStatus('hint', '读取目录失败，请点击重试或检查目录权限');
+            document.getElementById('fpConfirmBtn').disabled = true;
+          }
+          return;
+        }
+        fpState = data;
+        renderFolderPicker();
+      } catch (e) {
+        listEl.innerHTML = `
+          <div style="padding:22px 18px;text-align:center;color:var(--red);font-size:13px;line-height:1.7;">
+            读取目录失败：无法连接到本地服务，可能是程序已退出或刚更新重启并更换了端口。请重新双击运行「Minecraft时光机.exe」打开新页面，或点击下方重试。
+            <div style="margin-top:10px;">
+              <button type="button" class="btn-secondary btn-sm" onclick="loadFolderPicker(document.getElementById('fpPathInput').value || '', true)">重新尝试</button>
+            </div>
+          </div>
+        `;
+        setFpStatus('hint', '与本地服务断开连接，请确认程序正在运行');
+        document.getElementById('fpConfirmBtn').disabled = true;
+      }
+    }
+
+    function renderFolderPicker() {
+      if (!fpState) return;
+      document.getElementById('fpPathInput').value = fpState.currentPath || '';
+      document.getElementById('fpBtnUp').disabled = fpState.parentPath === null || fpState.parentPath === undefined;
+
+      document.getElementById('fpDrives').innerHTML = (fpState.drives || []).map(d =>
+        `<button type="button" class="preset-chip" data-fp-path="${esc(d.path)}" onclick="loadFolderPicker(this.dataset.fpPath)">${esc(d.label)}</button>`
+      ).join('');
+
+      const discWrap = document.getElementById('fpDiscoverWrap');
+      const discList = document.getElementById('fpDiscoverList');
+      if (fpMode === 'game' && fpState.discoveredRoots && fpState.discoveredRoots.length > 0) {
+        discWrap.style.display = 'block';
+        discList.innerHTML = fpState.discoveredRoots.map(r =>
+          `<button type="button" class="preset-chip" title="${esc(r.path)}" data-fp-path="${esc(r.path)}" onclick="loadFolderPicker(this.dataset.fpPath)">${esc(r.label)} (${r.worldCount} 存档)</button>`
+        ).join('');
+      } else if (fpMode !== 'game') {
+        discWrap.style.display = 'none';
+      }
+
+      const listEl = document.getElementById('fpList');
+      const entries = fpState.entries || [];
+      if (entries.length === 0) {
+        listEl.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted);font-size:13px;">此目录下没有子文件夹</div>';
+      } else {
+        listEl.innerHTML = entries.map(e => {
+          const safeAttrPath = esc(e.fullPath);
+          let badgeHtml = '';
+          let quickBtn = '';
+          if (e.hasSaves) {
+            badgeHtml = `<span class="badge badge-primary">✓ 游戏目录 (${e.worldCount} 个存档)</span>`;
+            if (fpMode === 'game') {
+              quickBtn = `<button type="button" class="btn-primary btn-sm" data-fp-path="${safeAttrPath}" onclick="event.stopPropagation(); fpSelectPath(this.dataset.fpPath)">直接选用</button>`;
+            }
+          } else if (e.hasNestedMc) {
+            badgeHtml = `<span class="badge badge-auto">含 MC 实例</span>`;
+          } else if (e.isMcHint) {
+            badgeHtml = `<span class="badge badge-fmt">常见 MC 目录</span>`;
+          }
+
+          return `
+            <div class="fp-row ${e.hasSaves ? 'is-valid' : ''}" data-fp-path="${safeAttrPath}" onclick="loadFolderPicker(this.dataset.fpPath)">
+              <div class="fp-name"><span>📁</span><span>${esc(e.name)}</span>${badgeHtml}</div>
+              <div>${quickBtn}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const mkdirRow = document.getElementById('fpMkdirRow');
+      mkdirRow.style.display = (fpMode === 'backup' && fpState.currentPath) ? 'flex' : 'none';
+
+      const confirmBtn = document.getElementById('fpConfirmBtn');
+      if (fpMode === 'game') {
+        if (fpState.currentIsValidGameRoot) {
+          const worldsText = (fpState.currentWorldNames && fpState.currentWorldNames.length > 0)
+            ? `（检测到存档：${fpState.currentWorldNames.map(esc).join('、')}）`
+            : '（包含 saves 文件夹）';
+          setFpStatus('valid', `✓ 当前目录可作为 Minecraft 游戏目录使用 ${worldsText}`, true);
+          confirmBtn.disabled = false;
+        } else {
+          setFpStatus('hint', '提示：请点进标有「✓ 游戏目录」或「含 MC 实例」的文件夹');
+          confirmBtn.disabled = true;
+        }
+      } else {
+        if (fpState.currentPath) {
+          setFpStatus('valid', `✓ 将把手动备份和回档快照保存在：${fpState.currentPath}`);
+          confirmBtn.disabled = false;
+        } else {
+          setFpStatus('hint', '提示：请先点进一个磁盘分区并选择目标文件夹');
+          confirmBtn.disabled = true;
+        }
+      }
+    }
+
+    function fpGoUp() {
+      if (!fpState || fpState.parentPath === null || fpState.parentPath === undefined) return;
+      loadFolderPicker(fpState.parentPath);
+    }
+
+    function syncBackupInputForNewRoot(rootInputId, newRoot) {
+      const backupInputId = rootInputId === 'setRootInput' ? 'setBackupInput' : (rootInputId === 'setupRootInput' ? 'setupBackupInput' : null);
+      if (!backupInputId) return;
+      const bEl = document.getElementById(backupInputId);
+      if (!bEl) return;
+      const normNew = (newRoot || '').trim().replace(/[\\/]+$/, '');
+      if (normNew) {
+        bEl.value = `${normNew}\\MinecraftBackups`;
+      } else {
+        bEl.value = '';
+      }
+    }
+
+    function fpSelectPath(path) {
+      if (fpTargetInputId) {
+        document.getElementById(fpTargetInputId).value = path;
+        if (fpMode === 'game') {
+          syncBackupInputForNewRoot(fpTargetInputId, path);
+        }
+      }
+      closeModal('folderPickerModal');
+    }
+
+    function fpConfirmCurrent() {
+      if (!fpState) return;
+      const chosen = fpMode === 'game' ? fpState.currentNormalizedRoot : fpState.currentPath;
+      if (!chosen) return;
+      fpSelectPath(chosen);
+    }
+
+    async function fpCreateDir() {
+      if (!fpState || !fpState.currentPath) return;
+      const name = document.getElementById('fpNewDirInput').value.trim();
+      if (!name) { showToast('请输入文件夹名称'); return; }
+      const res = await fetch('/api/fs/mkdir', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ parentPath: fpState.currentPath, name })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || '新建失败');
+        return;
+      }
+      document.getElementById('fpNewDirInput').value = '';
+      showToast('已创建文件夹');
+      await loadFolderPicker(data.fullPath);
+    }
+
+    document.getElementById('fpPathInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') loadFolderPicker(e.target.value);
+    });
+
+    async function loadDiscoveredRootsInto(wrapId, listId, targetInputId) {
+      try {
+        const res = await fetch('/api/discover-roots');
+        if (!res.ok) return;
+        const roots = await res.json();
+        const wrap = document.getElementById(wrapId);
+        const list = document.getElementById(listId);
+        if (!roots || roots.length === 0) {
+          wrap.style.display = 'none';
+          return;
+        }
+        wrap.style.display = 'block';
+        list.innerHTML = roots.map(r => `
+          <button type="button" class="preset-chip" title="${esc(r.path)}" onclick="selectDiscoveredRoot('${targetInputId}', '${esc(r.path.replace(/\\/g, '\\\\'))}')">
+            ${esc(r.label)} (${r.worldCount} 存档)
+          </button>
+        `).join('');
+      } catch {}
+    }
+
+    function selectDiscoveredRoot(targetInputId, path) {
+      document.getElementById(targetInputId).value = path;
+      syncBackupInputForNewRoot(targetInputId, path);
+    }
+
+    function openSettingsModal() {
+      const curRoot = ((state && state.gtnhRoot) || '').replace(/[\\/]+$/, '');
+      const curBackup = ((state && state.primaryBackupDir) || '').replace(/[\\/]+$/, '');
+      document.getElementById('setRootInput').value = curRoot;
+      document.getElementById('setBackupInput').value = curBackup || (curRoot ? `${curRoot}\\MinecraftBackups` : '');
+      document.getElementById('settingsErr').style.display = 'none';
+      loadDiscoveredRootsInto('settingsDiscoverWrap', 'settingsDiscoverList', 'setRootInput');
+      openModal('settingsModal');
+    }
+
+    async function resetSettingsConfig() {
+      const errEl = document.getElementById('settingsErr');
+      errEl.style.display = 'none';
+      setPageLoading(true, '正在重置目录配置...');
+      try {
+        const res = await fetch('/api/settings/reset', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) {
+          errEl.textContent = data.error || '重置目录失败';
+          errEl.style.display = 'block';
+          return;
+        }
+        closeModal('settingsModal');
+        showToast(data.isConfigured ? `已重置并重新匹配目录：${data.gtnhRoot}` : '已重置目录配置，请重新选择游戏目录');
+        await loadOverview(true, false);
+      } finally {
+        setPageLoading(false);
+      }
+    }
+
+    async function createResetShortcut() {
+      const res = await fetch('/api/settings/create-reset-shortcut', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || '生成快捷方式失败');
+        return;
+      }
+      showToast(`已生成重置快捷方式：${data.shortcutPath}`);
+    }
+
+    document.getElementById('setRootInput').addEventListener('input', e => {
+      syncBackupInputForNewRoot('setRootInput', e.target.value);
+    });
+    document.getElementById('setupRootInput').addEventListener('input', e => {
+      syncBackupInputForNewRoot('setupRootInput', e.target.value);
+    });
+
+    async function saveSettingsFrom(rootInputId, backupInputId, errId, isModal) {
+      const gtnhRoot = document.getElementById(rootInputId).value.trim();
+      const primaryBackupDir = document.getElementById(backupInputId).value.trim();
+      const errEl = document.getElementById(errId);
+      errEl.style.display = 'none';
+
+      setPageLoading(true, '正在保存并加载目录...');
+      try {
+        const res = await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gtnhRoot, primaryBackupDir })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          errEl.textContent = data.error || '目录配置无效';
+          errEl.style.display = 'block';
+          return;
+        }
+        if (isModal) closeModal('settingsModal');
+        showToast('目录设置已保存');
+        await loadOverview(true, false);
+      } finally {
+        setPageLoading(false);
+      }
+    }
+
+    // Event bindings
+    document.getElementById('btnRefresh').onclick = () => loadOverview(true, true, '正在刷新存档与备份列表...');
+    document.getElementById('btnNewBackup').onclick = () => openCreateBackupModal();
+    document.getElementById('btnSettings').onclick = () => openSettingsModal();
+    document.getElementById('btnOpenBackupDir').onclick = () => {
+      if (state && state.isConfigured) openExplorer(state.primaryBackupDir, false);
+    };
+    document.getElementById('searchInput').oninput = () => renderBackups();
+
+    document.querySelectorAll('.preset-chip').forEach(btn => {
+      btn.onclick = () => { document.getElementById('bkNoteInput').value = btn.dataset.note; };
+    });
+
+    document.getElementById('btnStartBackup').onclick = async () => {
+      const worldName = document.getElementById('bkWorldSelect').value;
+      const note = document.getElementById('bkNoteInput').value;
+      const format = document.querySelector('input[name="bkFormat"]:checked').value;
+      const duplicatePolicy = document.querySelector('input[name="bkDupPolicy"]:checked').value;
+      closeModal('backupModal');
+
+      const res = await fetch('/api/backup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ worldName, note, format, duplicatePolicy })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || '启动备份失败');
+        loadOverview(true);
+        return;
+      }
+      showJobModal({ type: 'backup', stage: '启动中', percent: 2, message: '正在初始化...', logs: [] });
+      startJobPolling(data.jobId);
+    };
+
+    async function openAutoBackupModal() {
+      const ab = (state && state.autoBackup) || { enabled: false, intervalMinutes: 15, maxKeepCount: 12, backupOnGameExit: true, duplicatePolicy: 'skip' };
+      document.getElementById('abEnabledChk').checked = Boolean(ab.enabled);
+      document.getElementById('abIntervalSel').value = String(ab.intervalMinutes || 15);
+      document.getElementById('abMaxKeepSel').value = String(ab.maxKeepCount ?? 12);
+      document.getElementById('abDupPolicySel').value = ab.duplicatePolicy || 'skip';
+      document.getElementById('abStorageFormatSel').value = ab.storageFormat || 'zip';
+      document.getElementById('abExitBackupChk').checked = ab.backupOnGameExit !== false;
+      openModal('autoBackupModal');
+      try {
+        const res = await fetch('/api/daemon/status');
+        if (res.ok) {
+          const d = await res.json();
+          document.getElementById('dmStartupChk').checked = Boolean(d.runAtStartup);
+          document.getElementById('dmAutoTrackChk').checked = d.autoTrackConfiguredRoots !== false;
+          document.getElementById('dmWatchCmdInput').value = d.watchOnceCommand || '';
+        }
+      } catch {}
+    }
+
+    function copyWatchOnceCmd() {
+      const val = document.getElementById('dmWatchCmdInput').value;
+      if (!val) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).then(() => showToast('已复制启动器联动命令'));
+      } else {
+        const el = document.getElementById('dmWatchCmdInput');
+        el.select();
+        document.execCommand('copy');
+        showToast('已复制启动器联动命令');
+      }
+    }
+
+    async function saveAutoBackupSettings() {
+      const payload = {
+        enabled: document.getElementById('abEnabledChk').checked,
+        intervalMinutes: Number(document.getElementById('abIntervalSel').value),
+        maxKeepCount: Number(document.getElementById('abMaxKeepSel').value),
+        duplicatePolicy: document.getElementById('abDupPolicySel').value,
+        storageFormat: document.getElementById('abStorageFormatSel').value,
+        backupOnGameExit: document.getElementById('abExitBackupChk').checked
+      };
+      const daemonPayload = {
+        runAtStartup: document.getElementById('dmStartupChk').checked,
+        autoTrackConfiguredRoots: document.getElementById('dmAutoTrackChk').checked
+      };
+      const [res, dRes] = await Promise.all([
+        fetch('/api/autobackup/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }),
+        fetch('/api/daemon/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(daemonPayload)
+        })
+      ]);
+      if (res.ok && dRes.ok) {
+        closeModal('autoBackupModal');
+        showToast('自动备份与静默守护设置已保存');
+        await loadOverview(false);
+      } else {
+        showToast('保存自动备份设置失败');
+      }
+    }
+
+    async function triggerAutoBackupNow() {
+      const btn = document.getElementById('btnTriggerAutoNow');
+      btn.disabled = true;
+      showToast('正在执行工具自动备份...');
+      try {
+        const res = await fetch('/api/autobackup/trigger', { method: 'POST' });
+        const data = await res.json();
+        showToast(data.message || (data.created ? '自动备份完成' : '已完成检查'));
+        await loadOverview(true);
+      } catch {
+        showToast('触发自动备份失败');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function openDedupeModal() {
+      const sumEl = document.getElementById('dedupeSummary');
+      const bodyEl = document.getElementById('dedupeBody');
+      const btnEl = document.getElementById('btnConfirmDedupe');
+      sumEl.textContent = '正在对比全部备份的内容指纹（不会修改任何文件）...';
+      bodyEl.innerHTML = '';
+      btnEl.style.display = 'none';
+      openModal('dedupeModal');
+
+      try {
+        const res = await fetch('/api/backups/duplicates');
+        const data = await res.json();
+        if (!res.ok) {
+          sumEl.textContent = data.error || '扫描失败';
+          return;
+        }
+        if (!data.groups || data.groups.length === 0) {
+          sumEl.innerHTML = '<strong style="color:var(--green);">✓ 未发现内容完全相同的重复备份</strong>，当前所有备份均各自独立。';
+          return;
+        }
+
+        sumEl.innerHTML = `共发现 <strong>${data.groupCount}</strong> 组、<strong>${data.duplicateCount}</strong> 份内容完全一致的多余副本，清理可释放 <strong>${fmtSize(data.totalReclaimableBytes)}</strong> 空间。`;
+        bodyEl.innerHTML = data.groups.map(g => {
+          const keep = g.keep;
+          const dupRows = g.duplicates.map(d => `
+            <label style="display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:7px;background:#fff;border:1px solid var(--border);cursor:pointer;font-size:12px;">
+              <input type="checkbox" class="dedupe-chk" value="${d.id}" checked style="margin-top:2px;" />
+              <div style="min-width:0;flex:1;">
+                <div><strong>${fmtTime(d.createdAt)}</strong> · <span class="badge ${sourceBadgeClass(d)}">${esc(d.sourceLabel)}</span> · ${fmtSize(d.sizeBytes)}</div>
+                <div class="mono" style="color:var(--text-muted);word-break:break-all;">${esc(d.relativePath)}${d.note ? ' （' + esc(d.note) + '）' : ''}</div>
+              </div>
+            </label>
+          `).join('');
+
+          return `
+            <div class="info-box" style="margin-bottom:0;">
+              <div style="margin-bottom:6px;color:var(--green);font-weight:700;">保留项：${esc(keep.worldName)} · ${fmtTime(keep.createdAt)} · ${esc(keep.sourceLabel)}（${fmtSize(keep.sizeBytes)}）</div>
+              <div class="mono" style="margin-bottom:8px;color:var(--text-muted);word-break:break-all;">${esc(keep.relativePath)}${keep.note ? ' （' + esc(keep.note) + '）' : ''}</div>
+              <div style="display:flex;flex-direction:column;gap:6px;">${dupRows}</div>
+            </div>
+          `;
+        }).join('');
+
+        const isRunning = state && state.gameStatus && state.gameStatus.isRunning;
+        btnEl.style.display = 'inline-flex';
+        btnEl.disabled = Boolean(isRunning);
+        btnEl.title = isRunning ? '请先关闭游戏再清理' : '';
+      } catch {
+        sumEl.textContent = '扫描重复备份时发生错误';
+      }
+    }
+
+    async function executeDedupe() {
+      const ids = Array.from(document.querySelectorAll('.dedupe-chk:checked')).map(c => c.value);
+      if (ids.length === 0) {
+        showToast('请至少勾选 1 份要清理的重复备份');
+        return;
+      }
+      const res = await fetch('/api/backups/dedupe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ backupIds: ids })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || '清理失败');
+        return;
+      }
+      closeModal('dedupeModal');
+      showToast(`已清理 ${data.deletedCount} 份重复备份，释放 ${fmtSize(data.freedBytes)}`);
+      await loadOverview(true);
+    }
+
+    async function createInitialBackup() {
+      if (!state || !state.liveWorlds || state.liveWorlds.length === 0) return;
+      const worldName = state.liveWorlds[0].folderName;
+      const res = await fetch('/api/backup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ worldName, note: '初始备份', format: 'zip' })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || '启动备份失败');
+        loadOverview(true);
+        return;
+      }
+      showJobModal({ type: 'backup', stage: '启动中', percent: 2, message: '正在初始化...', logs: [] });
+      startJobPolling(data.jobId);
+    }
+
+    async function stopGame(force) {
+      const btnG = document.getElementById('btnStopGameGraceful');
+      const btnF = document.getElementById('btnStopGameForce');
+      btnG.disabled = true;
+      btnF.disabled = true;
+      showToast(force ? '正在强制结束游戏进程...' : '正在尝试正常关闭游戏...');
+      try {
+        const res = await fetch('/api/game/stop', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ force })
+        });
+        const data = await res.json();
+        showToast(data.message || (data.ok ? '游戏已关闭' : '关闭游戏失败'));
+        await loadOverview(true);
+      } catch (e) {
+        showToast('关闭游戏请求失败');
+      } finally {
+        btnG.disabled = false;
+        btnF.disabled = false;
+      }
+    }
+
+    let diffState = null;
+    let diffCatFilter = 'all';
+
+    function openDiffModal(preselectId) {
+      const backups = state.backups || [];
+      const worlds = state.liveWorlds || [];
+      const options = [];
+      worlds.forEach(w => {
+        options.push({ id: `live:${w.folderName}`, label: `[当前存档] ${w.folderName}` });
+      });
+      backups.forEach(b => {
+        const tag = b.format === 'incremental' ? 'CAS增量' : (b.format === 'zip' ? 'ZIP' : '文件夹');
+        options.push({ id: b.id, label: `${fmtTime(b.createdAt)} · ${b.worldName} · ${tag}${b.note ? ' · ' + b.note : ''}` });
+      });
+
+      const baseSel = document.getElementById('diffBaseSel');
+      const targetSel = document.getElementById('diffTargetSel');
+      const optHtml = options.map(o => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join('');
+      baseSel.innerHTML = optHtml;
+      targetSel.innerHTML = optHtml;
+
+      if (preselectId && options.length >= 2) {
+        baseSel.value = preselectId;
+        const other = options.find(o => o.id !== preselectId);
+        if (other) targetSel.value = other.id;
+      } else if (options.length >= 2) {
+        baseSel.value = options[1].id;
+        targetSel.value = options[0].id;
+      }
+
+      document.getElementById('diffResultWrap').style.display = 'none';
+      openModal('diffModal');
+    }
+
+    async function runDiffComparison() {
+      const baseId = document.getElementById('diffBaseSel').value;
+      const targetId = document.getElementById('diffTargetSel').value;
+      if (!baseId || !targetId || baseId === targetId) {
+        showToast('请选择两个不同的时间点进行比较');
+        return;
+      }
+      const btn = document.getElementById('btnRunDiff');
+      btn.disabled = true;
+      btn.textContent = '对比中...';
+      try {
+        const qs = new URLSearchParams({ baseId, targetId });
+        const res = await fetch(`/api/backups/diff?${qs.toString()}`);
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || '对比失败');
+          return;
+        }
+        diffState = data;
+        diffCatFilter = 'all';
+        renderDiffResult();
+      } catch {
+        showToast('对比请求失败');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '开始对比';
+      }
+    }
+
+    function setDiffCat(cat) {
+      diffCatFilter = cat;
+      renderDiffResult();
+    }
+
+    function renderDiffResult() {
+      const d = diffState;
+      if (!d) return;
+      document.getElementById('diffResultWrap').style.display = 'block';
+
+      const deltaSign = d.totalSizeDeltaBytes > 0 ? '+' : (d.totalSizeDeltaBytes < 0 ? '-' : '');
+      document.getElementById('diffSummaryBox').innerHTML = `
+        <div><strong>对比结果：</strong>新增 <strong style="color:var(--green);">+${d.addedCount}</strong> · 修改 <strong style="color:var(--amber);">~${d.modifiedCount}</strong> · 删除 <strong style="color:var(--red);">-${d.deletedCount}</strong> · 无变化 ${d.unchangedCount} · 总体积变化 <strong>${deltaSign}${fmtSize(Math.abs(d.totalSizeDeltaBytes))}</strong>${d.truncated ? `（仅展示前 ${d.changes.length} / ${d.totalChangeCount} 项）` : ''}</div>
+      `;
+
+      const nbtBox = document.getElementById('diffNbtBox');
+      if (d.nbtHighlights && d.nbtHighlights.length > 0) {
+        nbtBox.style.display = 'block';
+        nbtBox.innerHTML = '<div><strong>存档关键状态变化：</strong></div>' + d.nbtHighlights.map(h => `<div>• ${esc(h)}</div>`).join('');
+      } else {
+        nbtBox.style.display = 'none';
+      }
+
+      const cats = [
+        { key: 'all', label: `全部变动 (${d.totalChangeCount})` },
+        ...(d.categories || []).map(c => ({ key: c.category, label: `${c.label} (${c.added + c.modified + c.deleted})` }))
+      ];
+      document.getElementById('diffCatTabs').innerHTML = cats.map(c =>
+        `<button type="button" class="tab-btn ${diffCatFilter === c.key ? 'active' : ''}" onclick="setDiffCat('${c.key}')">${esc(c.label)}</button>`
+      ).join('');
+
+      const rows = (d.changes || []).filter(c => diffCatFilter === 'all' || c.category === diffCatFilter);
+      const listEl = document.getElementById('diffFileList');
+      if (rows.length === 0) {
+        listEl.innerHTML = '<div style="padding:18px;text-align:center;color:var(--text-muted);font-size:12px;">该分类下无文件变化</div>';
+        return;
+      }
+
+      listEl.innerHTML = rows.map(r => {
+        const badgeStyle = r.changeType === 'added'
+          ? 'background:var(--green-soft);color:var(--green);'
+          : (r.changeType === 'deleted' ? 'background:var(--red-soft);color:var(--red);' : 'background:var(--amber-soft);color:var(--amber);');
+        const tagText = r.changeType === 'added' ? '新增' : (r.changeType === 'deleted' ? '删除' : '修改');
+        const szText = r.changeType === 'modified'
+          ? `${fmtSize(r.baseSize)} → ${fmtSize(r.targetSize)}`
+          : fmtSize(r.targetSize ?? r.baseSize ?? 0);
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;background:var(--surface-soft);font-size:12px;">
+            <div style="min-width:0;flex:1;word-break:break-all;">
+              <span class="badge" style="${badgeStyle}">${tagText}</span>
+              <span class="badge badge-fmt">${esc(r.categoryLabel)}</span>
+              <span class="mono">${esc(r.path)}</span>
+              ${r.detail ? `<span style="color:var(--text-muted);"> · ${esc(r.detail)}</span>` : ''}
+            </div>
+            <div class="mono" style="color:var(--text-muted);white-space:nowrap;">${szText}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    let previewState = null;
+
+    async function openWorldPreview(worldName) {
+      document.getElementById('previewModalTitle').textContent = `存档内容预览 · ${worldName}`;
+      document.getElementById('previewModalBody').innerHTML = '<div class="info-box">正在只读解析当前存档 NBT 数据...</div>';
+      openModal('previewModal');
+      try {
+        const res = await fetch(`/api/worlds/${encodeURIComponent(worldName)}/preview`);
+        const data = await res.json();
+        previewState = data;
+        renderPreviewBody(0);
+      } catch {
+        document.getElementById('previewModalBody').innerHTML = '<div class="info-box" style="color:var(--red);">加载预览失败</div>';
+      }
+    }
+
+    async function openBackupPreview(backupId) {
+      const b = (state.backups || []).find(x => x.id === backupId);
+      document.getElementById('previewModalTitle').textContent = `备份内容预览 · ${b ? b.name : backupId}`;
+      document.getElementById('previewModalBody').innerHTML = '<div class="info-box">正在免解压只读解析备份内 NBT 数据...</div>';
+      openModal('previewModal');
+      try {
+        const res = await fetch(`/api/backups/${encodeURIComponent(backupId)}/preview`);
+        const data = await res.json();
+        previewState = data;
+        renderPreviewBody(0);
+      } catch {
+        document.getElementById('previewModalBody').innerHTML = '<div class="info-box" style="color:var(--red);">加载预览失败</div>';
+      }
+    }
+
+    function renderPreviewBody(playerIdx) {
+      const d = previewState;
+      const body = document.getElementById('previewModalBody');
+      if (!d) return;
+
+      const verDisplay = d.mcVersion
+        ? `MC ${esc(d.mcVersion)}${d.dataVersion ? ' (DataVersion ' + d.dataVersion + ')' : ''}`
+        : esc(d.versionHint || '无法识别（旧版 level.dat 无版本字段）');
+      const spawnText = (d.spawnX !== null && d.spawnX !== undefined) ? `(${d.spawnX}, ${d.spawnY}, ${d.spawnZ})` : '未知';
+
+      let html = `
+        <div class="info-box">
+          <div><strong>世界名称：</strong>${esc(d.levelName || d.worldName)}（目录：${esc(d.worldName)}）</div>
+          <div><strong>游戏版本：</strong>${verDisplay}</div>
+          <div><strong>世界种子：</strong><span class="mono">${esc(d.seed || '无法解析')}</span></div>
+          <div><strong>游戏模式 / 难度 / 天气：</strong>${esc(d.gameModeLabel || '未知')} · ${esc(d.difficultyLabel || '未知')} · ${esc(d.weatherLabel || '未知')}</div>
+          <div><strong>游戏内时间：</strong>${d.inGameDays !== null && d.inGameDays !== undefined ? '第 ' + d.inGameDays + ' 天' : '未知'}${d.dayClockLabel ? ' · ' + esc(d.dayClockLabel) : ''} · 出生点 ${spawnText}</div>
+          <div><strong>最后游玩：</strong>${d.lastPlayedAt ? fmtTime(d.lastPlayedAt) : '未知'}</div>
+        </div>
+      `;
+
+      const players = d.players || [];
+      if (players.length > 0) {
+        const idx = Math.max(0, Math.min(playerIdx, players.length - 1));
+        const p = players[idx];
+        const tabs = players.length > 1
+          ? `<div class="tabs" style="margin-bottom:10px;">${players.map((pl, i) => `<button type="button" class="tab-btn ${i === idx ? 'active' : ''}" onclick="renderPreviewBody(${i})">${esc(pl.playerName || pl.uuid || pl.sourceLabel)}</button>`).join('')}</div>`
+          : '';
+        const coord = (p.x !== null && p.x !== undefined) ? `X ${p.x}, Y ${p.y}, Z ${p.z}` : '无法解析';
+        const equipRows = (p.equipment || []).length > 0
+          ? p.equipment.map(it => `<span class="mod-tag">${esc(it.slotLabel)}: <strong>${esc(it.itemId)}</strong> ×${it.count}${it.enchantments && it.enchantments.length ? ' [' + esc(it.enchantments.join(', ')) + ']' : ''}</span>`).join('')
+          : '<span style="color:var(--text-muted);font-size:12px;">无穿戴装备或副手物品</span>';
+
+        const invRows = (p.inventory || []).length > 0
+          ? `<div style="max-height:200px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;display:flex;flex-wrap:wrap;gap:6px;">` +
+            p.inventory.map(it => `<span class="mod-tag" title="${esc(it.customName || it.itemId)}">${esc(it.slotLabel)}: <strong>${esc(it.itemId)}</strong> ×${it.count}${it.damage ? ' (损' + it.damage + ')' : ''}</span>`).join('') +
+            `</div>`
+          : '<div style="color:var(--text-muted);font-size:12px;">背包为空或无法解析</div>';
+
+        const pWarn = (p.warnings || []).length > 0
+          ? `<div style="margin-top:8px;font-size:12px;color:var(--amber);">提示：${p.warnings.map(esc).join('；')}</div>`
+          : '';
+
+        html += `
+          ${tabs}
+          <div class="info-box">
+            <div><strong>玩家：</strong>${esc(p.playerName || '未知')} ${p.uuid ? '<span class="mono" style="color:var(--text-muted);">(' + esc(p.uuid) + ')</span>' : ''} · <span style="color:var(--text-muted);">${esc(p.sourceLabel)}</span></div>
+            <div class="kv-row" style="margin:6px 0 4px;">
+              <div class="kv-item"><span class="label">坐标:</span><strong class="mono">${esc(coord)}</strong></div>
+              <div class="kv-item"><span class="label">维度:</span><strong>${esc(p.dimensionLabel || '未知')}</strong></div>
+              <div class="kv-item"><span class="label">生命值:</span><strong>${p.health !== null && p.health !== undefined ? p.health + ' HP' : '未知'}</strong></div>
+              <div class="kv-item"><span class="label">饥饿/等级:</span><strong>${p.foodLevel ?? '-'} / Lv.${p.xpLevel ?? '-'}</strong></div>
+              <div class="kv-item"><span class="label">模式:</span><strong>${esc(p.gameModeLabel || '未知')}</strong></div>
+            </div>
+            <div style="margin:8px 0 4px;font-weight:600;">装备与副手</div>
+            <div class="modules-row" style="margin-bottom:8px;">${equipRows}</div>
+            <div style="margin:8px 0 4px;font-weight:600;">背包与快捷栏（共 ${(p.inventory || []).length} 格有物品）</div>
+            ${invRows}
+            ${pWarn}
+          </div>
+        `;
+      }
+
+      const allWarns = [...(d.warnings || []), ...(d.unavailableFields || []).map(f => `未解析字段：${f}`)];
+      if (allWarns.length > 0) {
+        html += `<div class="warn-note show" style="margin-bottom:0;"><div><strong>解析说明（不影响备份与恢复）：</strong></div>${allWarns.map(w => `<div>• ${esc(w)}</div>`).join('')}</div>`;
+      }
+
+      body.innerHTML = html;
+    }
+
+    function openForceKillConfirm() {
+      const procs = (state && state.gameStatus && state.gameStatus.matchedProcesses) || [];
+      const box = document.getElementById('forceKillInfoBox');
+      if (procs.length > 0) {
+        box.innerHTML = '<div><strong>将强制结束以下已关联当前实例的 Minecraft 进程：</strong></div>' +
+          procs.map(p => `<div class="mono">PID ${p.pid} · ${esc(p.processName)}${p.windowTitle ? ' · ' + esc(p.windowTitle) : ''}</div>`).join('');
+      } else {
+        box.innerHTML = '<div>未定位到明确进程 PID，但检测到存档文件锁占用。</div>';
+      }
+      openModal('forceKillModal');
+    }
+
+    async function confirmForceKill() {
+      closeModal('forceKillModal');
+      await stopGame(true);
+    }
+
+    async function openIntegrityModal() {
+      openModal('integrityModal');
+      await refreshIntegrityModal();
+    }
+
+    async function refreshIntegrityModal() {
+      const sumEl = document.getElementById('integritySummaryBox');
+      const listEl = document.getElementById('integrityListBox');
+      try {
+        const res = await fetch('/api/integrity/status');
+        const data = await res.json();
+        if (!res.ok) { sumEl.textContent = data.error || '加载失败'; return; }
+        const cfg = data.config || { enabled: true, intervalHours: 24 };
+        document.getElementById('icEnabledChk').checked = Boolean(cfg.enabled);
+        document.getElementById('icIntervalSel').value = String(cfg.intervalHours || 24);
+
+        const rep = data.lastReport;
+        if (!rep) {
+          sumEl.innerHTML = '尚未执行过全面完整性巡检，点击右侧「立即全面校验全部备份」可检测全部 ZIP（CRC32 + SHA-256）与 CAS 增量快照依赖。';
+          listEl.innerHTML = '';
+          return;
+        }
+        sumEl.innerHTML = `上次全面校验：<strong>${fmtTime(rep.lastCheckedAt)}</strong> · 共 <strong>${rep.totalBackups}</strong> 份 · 完整 <strong style="color:var(--green);">${rep.healthyCount}</strong> 份 · 损坏 <strong style="color:${rep.corruptedCount > 0 ? 'var(--red)' : 'var(--green)'};">${rep.corruptedCount}</strong> 份`;
+        listEl.innerHTML = (rep.items || []).map(it => `
+          <div class="info-box" style="margin-bottom:0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div style="min-width:0;flex:1;">
+              <div>
+                <span class="badge ${it.status === 'ok' ? 'badge-primary' : ''}" style="${it.status !== 'ok' ? 'background:var(--red-soft);color:var(--red);' : ''}">${it.status === 'ok' ? '✓ 完整' : '✗ 损坏'}</span>
+                <strong>${esc(it.name)}</strong>
+              </div>
+              <div class="mono" style="color:var(--text-muted);font-size:11px;word-break:break-all;">${esc(it.relativePath)}${it.sha256 ? ' · SHA-256: ' + it.sha256.slice(0, 16) + '...' : ''}</div>
+              ${it.error ? `<div style="color:var(--red);font-size:12px;">${esc(it.error)}</div>` : ''}
+            </div>
+            ${it.canAutoRepair ? `<button type="button" class="btn-primary btn-sm" onclick="repairBackup('${it.backupId}')">尝试自动修复</button>` : ''}
+          </div>
+        `).join('') || '<div class="empty-box">暂无备份记录</div>';
+      } catch {
+        sumEl.textContent = '加载完整性状态失败';
+      }
+    }
+
+    async function runAllIntegrityCheck() {
+      const btn = document.getElementById('btnRunAllIntegrity');
+      btn.disabled = true;
+      btn.textContent = '校验中...';
+      try {
+        const res = await fetch('/api/integrity/check', { method: 'POST' });
+        const data = await res.json();
+        showToast(data.ok ? '全部备份完整性校验通过' : '发现损坏备份，请查看详情');
+        await refreshIntegrityModal();
+        await loadOverview(false);
+      } catch {
+        showToast('校验请求失败');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '立即全面校验全部备份';
+      }
+    }
+
+    async function repairBackup(backupId) {
+      showToast('正在从其他健康备份与当前存档搜索匹配数据块进行修复...');
+      const res = await fetch('/api/integrity/repair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ backupId })
+      });
+      const data = await res.json();
+      showToast((data.messages && data.messages[0]) || (data.ok ? '修复完成' : '无法完全修复'));
+      await refreshIntegrityModal();
+      await loadOverview(false);
+    }
+
+    async function saveIntegrityConfig() {
+      const payload = {
+        enabled: document.getElementById('icEnabledChk').checked,
+        intervalHours: Number(document.getElementById('icIntervalSel').value)
+      };
+      const res = await fetch('/api/integrity/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      showToast(res.ok ? '定期巡检配置已保存' : '保存失败');
+    }
+
+    document.getElementById('btnConfirmRestore').onclick = async () => {
+      if (!restoreTarget) return;
+      const mode = document.querySelector('input[name="restoreMode"]:checked').value;
+      const autoCloseGame = document.getElementById('restoreAutoCloseChk').checked;
+      const allowForceKill = document.getElementById('restoreAllowForceKillChk').checked;
+      closeModal('restoreModal');
+
+      const res = await fetch('/api/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ backupId: restoreTarget.id, mode, autoCloseGame, allowForceKill })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || '启动回档失败');
+        loadOverview(true);
+        return;
+      }
+      showJobModal({ type: 'restore', stage: '启动中', percent: 2, message: '正在初始化...', logs: [] });
+      startJobPolling(data.jobId);
+    };
+
+    document.getElementById('btnSaveNote').onclick = async () => {
+      if (!detailTarget) return;
+      const note = document.getElementById('detailNoteInput').value;
+      const res = await fetch('/api/backups/note', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ backupId: detailTarget.id, note })
+      });
+      if (res.ok) {
+        closeModal('detailModal');
+        showToast('备注已保存');
+        await loadOverview(false);
+      } else {
+        showToast('保存备注失败');
+      }
+    };
+
+    document.getElementById('btnConfirmDelete').onclick = async () => {
+      if (!deleteTarget) return;
+      const res = await fetch(`/api/backups/${deleteTarget.id}`, { method: 'DELETE' });
+      const data = await res.json();
+      closeModal('deleteModal');
+      if (res.ok) {
+        showToast('已删除该备份');
+        await loadOverview(true);
+      } else {
+        showToast(data.error || '删除失败');
+      }
+    };
+
+    document.getElementById('btnHideToTray').onclick = async () => {
+      const res = await fetch('/api/daemon/hide', { method: 'POST' });
+      if (!res.ok) {
+        const data = await res.json();
+        showToast(data.error || '当前模式不支持后台静默');
+        return;
+      }
+      document.body.innerHTML = '<div style="max-width:520px;margin:80px auto;padding:28px;background:#fff;border-radius:12px;border:1px solid #e2e8f0;text-align:center;"><h2>已转入后台静默守护</h2><p style="color:#64748b;font-size:14px;">你现在可以关闭此浏览器标签页。程序已释放网页端口并驻留系统托盘，检测到 Minecraft 启动时会自动执行定时与退游备份；双击托盘图标或再次打开 exe 可随时唤醒界面。</p></div>';
+      if (pollTimer) clearInterval(pollTimer);
+      if (metricsTimer) clearInterval(metricsTimer);
+    };
+
+    document.getElementById('btnShutdown').onclick = async () => {
+      const res = await fetch('/api/shutdown', { method: 'POST' });
+      if (!res.ok) {
+        const data = await res.json();
+        showToast(data.error || '无法退出');
+        return;
+      }
+      document.body.innerHTML = '<div style="max-width:480px;margin:80px auto;padding:28px;background:#fff;border-radius:12px;border:1px solid #e2e8f0;text-align:center;"><h2>服务已安全关闭</h2><p style="color:#64748b;font-size:14px;">你现在可以关闭此浏览器标签页，并启动 Minecraft。</p></div>';
+      if (pollTimer) clearInterval(pollTimer);
+      if (metricsTimer) clearInterval(metricsTimer);
+    };
+
+    const GAUGE_CIRCUMFERENCE = 2 * Math.PI * 17;
+    let metricsTimer = null;
+
+    function setGauge(key, pct, available, tooltipText) {
+      const item = document.getElementById(`gauge-${key}`);
+      const fg = document.getElementById(`fg-${key}`);
+      const val = document.getElementById(`val-${key}`);
+      if (!item || !fg || !val) return;
+      item.title = tooltipText;
+      if (!available) {
+        val.textContent = 'N/A';
+        fg.style.strokeDashoffset = String(GAUGE_CIRCUMFERENCE);
+        fg.style.stroke = '#94a3b8';
+        return;
+      }
+      const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+      const offset = GAUGE_CIRCUMFERENCE * (1 - clamped / 100);
+      fg.style.strokeDashoffset = offset.toFixed(2);
+      fg.style.stroke = clamped >= 85 ? '#dc2626' : (clamped >= 60 ? '#d97706' : '#2563eb');
+      val.textContent = `${Math.round(clamped)}%`;
+    }
+
+    async function loadMetrics() {
+      try {
+        const res = await fetch('/api/metrics');
+        if (!res.ok) return;
+        const m = await res.json();
+        setGauge('cpu', m.cpuPercent, true, `CPU 总占用：${m.cpuPercent.toFixed(1)}%`);
+        setGauge('ram', m.ramPercent, true, `内存占用：${m.ramUsedGb.toFixed(1)} / ${m.ramTotalGb.toFixed(1)} GB (${m.ramPercent.toFixed(1)}%)`);
+        if (m.vramAvailable) {
+          const gpuLabel = m.gpuName ? ` · ${m.gpuName}` : '';
+          setGauge('vram', m.vramPercent, true, `显存占用：${m.vramUsedGb.toFixed(1)} / ${m.vramTotalGb.toFixed(1)} GB (${m.vramPercent.toFixed(1)}%)${gpuLabel}`);
+        } else {
+          setGauge('vram', 0, false, '未检测到可用独立显存计数器');
+        }
+      } catch {}
+    }
+
+    loadOverview(true, true, '正在加载存档数据...');
+    loadMetrics();
+    pollTimer = setInterval(() => {
+      if (!jobPollTimer) loadOverview(false);
+    }, 5000);
+    metricsTimer = setInterval(loadMetrics, 2000);
+  </script>
+</body>
+</html>
