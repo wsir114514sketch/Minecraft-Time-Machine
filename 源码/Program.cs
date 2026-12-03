@@ -532,8 +532,12 @@ public static class Program
 
         var app = builder.Build();
         var htmlContent = LoadEmbeddedHtml();
+        var faviconIco = LoadEmbeddedBytes("GtnhBackupManager.app.ico");
+        var faviconPng = LoadEmbeddedBytes("GtnhBackupManager.favicon.png");
 
         app.MapGet("/", () => Results.Content(htmlContent, "text/html; charset=utf-8"));
+        app.MapGet("/favicon.ico", () => Results.File(faviconIco, "image/x-icon"));
+        app.MapGet("/favicon.png", () => Results.File(faviconPng, "image/png"));
 
         app.MapGet("/api/metrics", () => Results.Json(metricsService.GetSnapshot(), ApiJsonOpts));
 
@@ -1796,5 +1800,15 @@ public static class Program
                            ?? throw new InvalidOperationException("缺少内嵌网页资源 GtnhBackupManager.index.html");
         using var reader = new StreamReader(stream, Encoding.UTF8);
         return reader.ReadToEnd();
+    }
+
+    private static byte[] LoadEmbeddedBytes(string logicalName)
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        using var stream = asm.GetManifestResourceStream(logicalName)
+                           ?? throw new InvalidOperationException($"缺少内嵌资源 {logicalName}");
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        return ms.ToArray();
     }
 }
