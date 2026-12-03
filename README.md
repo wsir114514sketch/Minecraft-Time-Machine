@@ -2,9 +2,9 @@
 
 Minecraft Java 版单人存档的备份与恢复工具，支持 1.2.2 ~ 1.21+ 和多种启动器。
 
-## 下载
+## Download
 
-前往 [Releases](../../releases) 下载 `Minecraft时光机.exe`（Windows 10/11 64 位，无需安装 .NET，双击即用）。
+前往 [Releases](../../releases) 下载 `Minecraft时光机.exe`（Windows 10/11 64 位，无需安装 .NET）。
 
 ## 功能
 
