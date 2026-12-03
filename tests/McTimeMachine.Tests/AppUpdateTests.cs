@@ -13,6 +13,7 @@ internal static class AppUpdateTests
     {
         TestCompareVersions();
         TestVerifyDownloadedBinary();
+        TestMultiCopyDiscoveryAndProductVerification();
         TestPrimaryAndFallbackManifestResolution().GetAwaiter().GetResult();
         TestActiveJobBlocksUpdateApply().GetAwaiter().GetResult();
     }
@@ -204,6 +205,51 @@ internal static class AppUpdateTests
             cts.Cancel();
             listener.Stop();
             try { await serverTask; } catch { }
+        }
+    }
+
+    private static void TestMultiCopyDiscoveryAndProductVerification()
+    {
+        var temp = TestHelpers.CreateTempDir("upd_copies");
+        try
+        {
+            var fakeExe = Path.Combine(temp, "fake.exe");
+            File.WriteAllBytes(fakeExe, new byte[] { 0x00, 0x01, 0x02 });
+            TestAssert.False(AppUpdateService.IsOwnToolboxExecutable(fakeExe), "Dummy non-PE exe must be rejected");
+
+            var cmdExe = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+            if (File.Exists(cmdExe))
+            {
+                TestAssert.False(AppUpdateService.IsOwnToolboxExecutable(cmdExe), "Unrelated Windows exe (cmd.exe) must be rejected");
+            }
+
+            var repoRootExe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "Minecraft时光机.exe"));
+            if (File.Exists(repoRootExe))
+            {
+                TestAssert.True(AppUpdateService.IsOwnToolboxExecutable(repoRootExe), "Built Minecraft时光机.exe must pass ProductName check");
+
+                var copy1 = Path.Combine(temp, "DirA", "Minecraft时光机.exe");
+                var copy2 = Path.Combine(temp, "DirB", "versions", "v1", "Minecraft-Time-Machine-v3.1.0.exe");
+                var staleMissing = Path.Combine(temp, "DirC", "missing.exe");
+                Directory.CreateDirectory(Path.GetDirectoryName(copy1)!);
+                Directory.CreateDirectory(Path.GetDirectoryName(copy2)!);
+                File.Copy(repoRootExe, copy1);
+                File.Copy(repoRootExe, copy2);
+
+                var regFile = Path.Combine(temp, "known-exes.json");
+                File.WriteAllText(regFile, JsonSerializer.Serialize(new[] { staleMissing }));
+                AppUpdateService.RegisterCurrentExecutable(copy1, regFile);
+
+                var roots = new[] { Path.Combine(temp, "DirB", "versions", "v1") };
+                var found = AppUpdateService.DiscoverAllToolboxCopies(roots, copy1, regFile);
+                TestAssert.True(found.Contains(copy1, StringComparer.OrdinalIgnoreCase), "Must include current exe");
+                TestAssert.True(found.Contains(copy2, StringComparer.OrdinalIgnoreCase), "Must discover copy inside game root");
+                TestAssert.False(found.Contains(staleMissing, StringComparer.OrdinalIgnoreCase), "Must prune missing exe paths");
+            }
+        }
+        finally
+        {
+            TestHelpers.SafeDeleteDir(temp);
         }
     }
 }

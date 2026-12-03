@@ -65,6 +65,7 @@ public static class Program
         }
 
         AppUpdateService.CleanupOldBinaryOnStartup();
+        AppUpdateService.RegisterCurrentExecutable();
 
         var (explicitRoot, port, noBrowser, silent, watchOnce, resetConfig) = ParseArgs(args);
         if (resetConfig)
@@ -1127,11 +1128,19 @@ public static class Program
             }, ApiJsonOpts);
         });
 
+        List<string> CollectAllRootsForUpdate(AppConfig? cfg, string? currentRoot)
+        {
+            var roots = CollectKnownRoots(cfg, currentRoot);
+            roots.AddRange(DiscoverGameRoots(false).Select(r => r.Path));
+            return roots.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         app.MapGet("/api/update/check", async (HttpRequest req, CancellationToken ct) =>
         {
             var force = req.Query.ContainsKey("force");
             var cfg = LoadConfig();
-            var res = await updateService.CheckForUpdateAsync(cfg?.UpdateFeedUrl, force, null, ct);
+            var allRoots = CollectAllRootsForUpdate(cfg, holder.Current?.GtnhRoot);
+            var res = await updateService.CheckForUpdateAsync(cfg?.UpdateFeedUrl, force, null, allRoots, ct);
             return Results.Json(res, ApiJsonOpts);
         });
 
@@ -1142,10 +1151,13 @@ public static class Program
 
         app.MapPost("/api/update/apply", () =>
         {
+            var cfg = LoadConfig();
+            var allRoots = CollectAllRootsForUpdate(cfg, holder.Current?.GtnhRoot);
             var (started, err) = updateService.StartApplyUpdate(
                 () => holder.Current?.Service.HasActiveJob() == true,
                 onRequestAppExit,
-                isSilentMode);
+                isSilentMode,
+                allRoots);
             if (!started)
             {
                 return Results.Conflict(new { error = err ?? "无法启动更新" });

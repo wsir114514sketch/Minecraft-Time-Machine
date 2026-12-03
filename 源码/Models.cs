@@ -347,7 +347,8 @@ public sealed record UpdateCheckResponse(
     string? Sha256,
     long? SizeBytes,
     string Source,
-    string? Error = null
+    string? Error = null,
+    List<string>? TargetExePaths = null
 );
 
 public sealed record UpdateApplyStatus(

@@ -80,6 +80,179 @@ public sealed class AppUpdateService
         catch { }
     }
 
+    public static string GetKnownExesRegistryPath() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "McBackupManager", "known-exes.json");
+
+    public static bool IsOwnToolboxExecutable(string exePath)
+    {
+        if (string.IsNullOrWhiteSpace(exePath)) return false;
+        try
+        {
+            var full = Path.GetFullPath(exePath);
+            if (!File.Exists(full) || !full.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            var info = FileVersionInfo.GetVersionInfo(full);
+            var prod = (info.ProductName ?? string.Empty).Trim();
+            return prod.Equals("Minecraft时光机", StringComparison.OrdinalIgnoreCase) ||
+                   prod.Equals("McBackupManager", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static void RegisterCurrentExecutable(string? exePathOverride = null, string? registryPathOverride = null)
+    {
+        try
+        {
+            var exePath = string.IsNullOrWhiteSpace(exePathOverride) ? Environment.ProcessPath : exePathOverride;
+            if (string.IsNullOrWhiteSpace(exePath) || !exePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var full = Path.GetFullPath(exePath);
+            if (!File.Exists(full)) return;
+
+            var tempRoot = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.IsNullOrWhiteSpace(exePathOverride) &&
+                full.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var regPath = string.IsNullOrWhiteSpace(registryPathOverride) ? GetKnownExesRegistryPath() : registryPathOverride;
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(regPath))
+            {
+                try
+                {
+                    var existing = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(regPath, Encoding.UTF8));
+                    if (existing != null)
+                    {
+                        foreach (var p in existing)
+                        {
+                            if (!string.IsNullOrWhiteSpace(p) && File.Exists(p))
+                            {
+                                set.Add(Path.GetFullPath(p));
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            set.Add(full);
+            var dir = Path.GetDirectoryName(regPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            var tmp = regPath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(set.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList()), Encoding.UTF8);
+            File.Move(tmp, regPath, overwrite: true);
+        }
+        catch { }
+    }
+
+    public static List<string> DiscoverAllToolboxCopies(
+        IEnumerable<string>? knownGameRoots = null,
+        string? currentExeOverride = null,
+        string? registryPathOverride = null)
+    {
+        var ordered = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void TryAddVerified(string? candidate, bool skipProductCheckForCurrent = false)
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) return;
+            try
+            {
+                var full = Path.GetFullPath(candidate);
+                if (!File.Exists(full) || !full.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return;
+                if (seen.Contains(full)) return;
+                if (!skipProductCheckForCurrent && !IsOwnToolboxExecutable(full)) return;
+                seen.Add(full);
+                ordered.Add(full);
+            }
+            catch { }
+        }
+
+        // 1. Currently running executable always goes first
+        var currentExe = string.IsNullOrWhiteSpace(currentExeOverride) ? Environment.ProcessPath : currentExeOverride;
+        if (!string.IsNullOrWhiteSpace(currentExe) && currentExe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            TryAddVerified(currentExe, skipProductCheckForCurrent: true);
+        }
+
+        // 2. Registered paths from previous launches
+        var regPath = string.IsNullOrWhiteSpace(registryPathOverride) ? GetKnownExesRegistryPath() : registryPathOverride;
+        if (File.Exists(regPath))
+        {
+            try
+            {
+                var list = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(regPath, Encoding.UTF8));
+                if (list != null)
+                {
+                    foreach (var p in list)
+                    {
+                        TryAddVerified(p);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        // 3. Probe known game roots + their launcher hierarchy + Desktop/Downloads for matching .exe files
+        var scanDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (knownGameRoots != null)
+        {
+            foreach (var root in knownGameRoots)
+            {
+                if (string.IsNullOrWhiteSpace(root)) continue;
+                try
+                {
+                    var cur = new DirectoryInfo(Path.GetFullPath(root));
+                    for (var i = 0; i < 4 && cur != null; i++)
+                    {
+                        if (cur.Exists) scanDirs.Add(cur.FullName);
+                        cur = cur.Parent;
+                    }
+                }
+                catch { }
+            }
+        }
+
+        try
+        {
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            if (!string.IsNullOrWhiteSpace(desktop) && Directory.Exists(desktop)) scanDirs.Add(desktop);
+            var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            if (Directory.Exists(downloads)) scanDirs.Add(downloads);
+        }
+        catch { }
+
+        foreach (var dir in scanDirs)
+        {
+            try
+            {
+                foreach (var exe in Directory.EnumerateFiles(dir, "*.exe", SearchOption.TopDirectoryOnly))
+                {
+                    var name = Path.GetFileName(exe);
+                    if (name.Contains("时光机", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("Time-Machine", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("TimeMachine", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("存档管理", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("McBackup", StringComparison.OrdinalIgnoreCase))
+                    {
+                        TryAddVerified(exe);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        return ordered;
+    }
+
     public static (bool Ok, string? Error) VerifyDownloadedBinary(string filePath, string? expectedSha256, long minBytes = 1024 * 1024)
     {
         if (!File.Exists(filePath)) return (false, "更新文件不存在");
@@ -123,6 +296,7 @@ public sealed class AppUpdateService
         string? customFeedUrl = null,
         bool force = false,
         string? githubFallbackUrl = null,
+        IEnumerable<string>? knownGameRoots = null,
         CancellationToken ct = default)
     {
         lock (_lock)
@@ -136,6 +310,7 @@ public sealed class AppUpdateService
         var primaryUrl = string.IsNullOrWhiteSpace(customFeedUrl) ? DefaultPrimaryManifestUrl : customFeedUrl.Trim();
         var fallbackUrl = string.IsNullOrWhiteSpace(githubFallbackUrl) ? GitHubLatestReleaseApiUrl : githubFallbackUrl.Trim();
         var errors = new List<string>();
+        var targetCopies = DiscoverAllToolboxCopies(knownGameRoots);
 
         using var http = CreateHttpClient();
 
@@ -146,7 +321,7 @@ public sealed class AppUpdateService
             var manifest = JsonSerializer.Deserialize<UpdateManifest>(json, JsonOpts);
             if (manifest != null && !string.IsNullOrWhiteSpace(manifest.Version) && !string.IsNullOrWhiteSpace(manifest.DownloadUrl))
             {
-                var result = BuildCheckResponse(manifest, primaryUrl);
+                var result = BuildCheckResponse(manifest, primaryUrl, targetCopies);
                 CacheCheckResult(result, manifest);
                 return result;
             }
@@ -164,7 +339,7 @@ public sealed class AppUpdateService
             var ghManifest = ParseGitHubReleaseManifest(ghJson);
             if (ghManifest != null)
             {
-                var result = BuildCheckResponse(ghManifest, "GitHub Releases");
+                var result = BuildCheckResponse(ghManifest, "GitHub Releases", targetCopies);
                 CacheCheckResult(result, ghManifest);
                 return result;
             }
@@ -186,14 +361,16 @@ public sealed class AppUpdateService
             null,
             null,
             "unavailable",
-            string.Join("；", errors)
+            string.Join("；", errors),
+            targetCopies
         );
     }
 
     public (bool Started, string? Error) StartApplyUpdate(
         Func<bool> hasActiveBackupOrRestoreJob,
         Action triggerShutdown,
-        bool isSilentMode)
+        bool isSilentMode,
+        IEnumerable<string>? knownGameRoots = null)
     {
         if (hasActiveBackupOrRestoreJob())
         {
@@ -202,6 +379,7 @@ public sealed class AppUpdateService
 
         UpdateManifest? manifest;
         UpdateCheckResponse? check;
+        List<string> allTargets;
         lock (_lock)
         {
             if (_applyStatus.Status is "downloading" or "verifying" or "applying" or "restarting")
@@ -215,15 +393,19 @@ public sealed class AppUpdateService
                 return (false, "当前没有可下载的新版本，请先检查更新");
             }
 
+            allTargets = (check.TargetExePaths != null && check.TargetExePaths.Count > 0)
+                ? check.TargetExePaths
+                : DiscoverAllToolboxCopies(knownGameRoots);
             _applyStatus = new UpdateApplyStatus("downloading", 0, $"准备下载 v{manifest.Version}...", manifest.Version);
         }
 
-        _ = Task.Run(() => RunApplyAsync(manifest, hasActiveBackupOrRestoreJob, triggerShutdown, isSilentMode));
+        _ = Task.Run(() => RunApplyAsync(manifest, allTargets, hasActiveBackupOrRestoreJob, triggerShutdown, isSilentMode));
         return (true, null);
     }
 
     private async Task RunApplyAsync(
         UpdateManifest manifest,
+        List<string> allTargets,
         Func<bool> hasActiveBackupOrRestoreJob,
         Action triggerShutdown,
         bool isSilentMode)
@@ -318,10 +500,15 @@ public sealed class AppUpdateService
             return;
         }
 
-        SetApplyStatus("applying", 97, "校验通过，准备替换并重启...", manifest.Version);
+        var extraCopies = allTargets
+            .Where(p => !string.Equals(Path.GetFullPath(p), Path.GetFullPath(exePath), StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        SetApplyStatus("applying", 97, extraCopies.Count > 0 ? $"校验通过，准备同步更新 {extraCopies.Count + 1} 份工具箱并重启..." : "校验通过，准备替换并重启...", manifest.Version);
         try
         {
-            LaunchSelfReplaceHelper(Environment.ProcessId, exePath, tmpPath, isSilentMode);
+            LaunchSelfReplaceHelper(Environment.ProcessId, exePath, tmpPath, extraCopies, isSilentMode);
         }
         catch (Exception ex)
         {
@@ -334,26 +521,38 @@ public sealed class AppUpdateService
         triggerShutdown();
     }
 
-    private static void LaunchSelfReplaceHelper(int pid, string exePath, string tmpPath, bool isSilentMode)
+    private static void LaunchSelfReplaceHelper(int pid, string exePath, string tmpPath, List<string> extraCopies, bool isSilentMode)
     {
         static string PsQuote(string s) => "'" + s.Replace("'", "''") + "'";
 
         var oldPath = exePath + ".old";
-        var restartArgs = isSilentMode ? " -ArgumentList '--silent'" : string.Empty;
+        var extraLiterals = extraCopies.Count == 0
+            ? "@()"
+            : "@(" + string.Join(", ", extraCopies.Select(PsQuote)) + ")";
+        var restartArgLit = isSilentMode ? "'--silent'" : "''";
+
         var script =
             $"try {{ Wait-Process -Id {pid} -Timeout 20 -ErrorAction SilentlyContinue }} catch {{}}; " +
             $"Start-Sleep -Milliseconds 400; " +
             $"$exe = {PsQuote(exePath)}; $tmp = {PsQuote(tmpPath)}; $old = {PsQuote(oldPath)}; " +
+            $"$extra = {extraLiterals}; " +
             $"$swapped = $false; " +
             $"for ($i = 0; $i -lt 15; $i++) {{ " +
             $"  try {{ " +
-            $"    if (Test-Path $old) {{ Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue }}; " +
+            $"    if (Test-Path -LiteralPath $old) {{ Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue }}; " +
             $"    Move-Item -LiteralPath $exe -Destination $old -Force; " +
             $"    try {{ Move-Item -LiteralPath $tmp -Destination $exe -Force; $swapped = $true; break }} " +
-            $"    catch {{ if (Test-Path $old) {{ Move-Item -LiteralPath $old -Destination $exe -Force -ErrorAction SilentlyContinue }}; throw }} " +
+            $"    catch {{ if (Test-Path -LiteralPath $old) {{ Move-Item -LiteralPath $old -Destination $exe -Force -ErrorAction SilentlyContinue }}; throw }} " +
             $"  }} catch {{ Start-Sleep -Milliseconds 350 }} " +
             $"}}; " +
-            $"if ($swapped) {{ Start-Process -FilePath $exe{restartArgs} }}";
+            $"if ($swapped) {{ " +
+            $"  foreach ($other in $extra) {{ " +
+            $"    try {{ if (Test-Path -LiteralPath $other) {{ Copy-Item -LiteralPath $exe -Destination $other -Force }} }} catch {{}} " +
+            $"  }}; " +
+            $"  $psi = [System.Diagnostics.ProcessStartInfo]::new($exe, {restartArgLit}); " +
+            $"  $psi.WorkingDirectory = [System.IO.Path]::GetDirectoryName($exe); " +
+            $"  [System.Diagnostics.Process]::Start($psi) | Out-Null " +
+            $"}}";
 
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
         Process.Start(new ProcessStartInfo
@@ -365,7 +564,7 @@ public sealed class AppUpdateService
         });
     }
 
-    private UpdateCheckResponse BuildCheckResponse(UpdateManifest manifest, string source)
+    private UpdateCheckResponse BuildCheckResponse(UpdateManifest manifest, string source, List<string> targetCopies)
     {
         var hasUpdate = CompareVersions(manifest.Version, CurrentVersion) > 0;
         return new UpdateCheckResponse(
@@ -379,7 +578,8 @@ public sealed class AppUpdateService
             manifest.Sha256,
             manifest.SizeBytes,
             source,
-            null
+            null,
+            targetCopies
         );
     }
 

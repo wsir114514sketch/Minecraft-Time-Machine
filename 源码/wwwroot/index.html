@@ -1415,9 +1415,10 @@
       <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
         <button type="button" class="btn-ghost btn-sm" id="btnRecheckUpdate" onclick="checkAppUpdate(true, false)">重新检测</button>
         <div style="display:flex;gap:8px;">
-          <button type="button" class="btn-secondary" onclick="closeModal('updateModal')">关闭</button>
+          <button type="button" class="btn-secondary" id="btnCloseUpdate" onclick="closeModal('updateModal')">关闭</button>
+          <button type="button" class="btn-secondary" id="btnDeferUpdate" style="display:none;" onclick="deferAppUpdate()">下次再说叭~</button>
           <a class="btn-secondary" id="btnUpdateManualLink" href="https://app.layudown.cn/mc-time-machine/MinecraftTimeMachine-latest.exe" target="_blank" style="text-decoration:none;display:none;align-items:center;">浏览器手动下载</a>
-          <button type="button" class="btn-primary" id="btnApplyUpdate" style="display:none;" onclick="startAppUpdate()">立即更新并重启</button>
+          <button type="button" class="btn-primary" id="btnApplyUpdate" style="display:none;" onclick="startAppUpdate()">现在！</button>
         </div>
       </div>
     </div>
@@ -3202,10 +3203,79 @@
       checkAppUpdate(true, false);
     }
 
+    function deferAppUpdate() {
+      if (latestUpdateInfo && latestUpdateInfo.latestVersion) {
+        try { sessionStorage.setItem('mc_tm_deferred_update_ver', latestUpdateInfo.latestVersion); } catch { }
+      }
+      closeModal('updateModal');
+    }
+
+    function renderUpdateModalContent(u) {
+      const infoEl = document.getElementById('updateInfoBox');
+      const logEl = document.getElementById('updateChangelogBox');
+      const btnApply = document.getElementById('btnApplyUpdate');
+      const btnDefer = document.getElementById('btnDeferUpdate');
+      const btnClose = document.getElementById('btnCloseUpdate');
+      const btnManual = document.getElementById('btnUpdateManualLink');
+
+      logEl.style.display = 'none';
+      btnApply.style.display = 'none';
+      btnDefer.style.display = 'none';
+      btnManual.style.display = 'none';
+      btnClose.style.display = 'inline-flex';
+
+      if (u.source === 'unavailable') {
+        infoEl.innerHTML = `<span style="color:var(--red);">检查更新失败：</span>${esc(u.error || '无法连接更新服务器')}`;
+        return;
+      }
+
+      const sourceText = u.source.includes('layudown.cn') ? '官方国内加速源 (app.layudown.cn)' : esc(u.source);
+      if (u.hasUpdate) {
+        const sizeStr = u.sizeBytes ? ` · 安装包 ${fmtSize(u.sizeBytes)}` : '';
+        const copies = Array.isArray(u.targetExePaths) ? u.targetExePaths : [];
+        let copiesHtml = '';
+        if (copies.length > 1) {
+          copiesHtml = `
+            <details style="margin-top:6px;font-size:12px;color:var(--primary);">
+              <summary style="cursor:pointer;font-weight:600;">将同步覆盖本机已发现的 ${copies.length} 份工具箱副本</summary>
+              <div class="mono" style="margin-top:4px;color:var(--text-muted);font-size:11px;line-height:1.5;word-break:break-all;">
+                ${copies.map(p => esc(p)).join('<br/>')}
+              </div>
+            </details>
+          `;
+        }
+        infoEl.innerHTML = `
+          <div><strong>发现新版本：v${esc(u.latestVersion)}</strong>（当前：v${esc(u.currentVersion)}${sizeStr}）</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">更新来源：${sourceText}</div>
+          ${copiesHtml}
+        `;
+        if (u.changelog) {
+          logEl.textContent = u.changelog;
+          logEl.style.display = 'block';
+        }
+        if (u.downloadUrl) {
+          btnManual.href = u.downloadUrl;
+          btnManual.style.display = 'inline-flex';
+        }
+        btnClose.style.display = 'none';
+        btnDefer.style.display = 'inline-flex';
+        btnDefer.disabled = false;
+        btnApply.style.display = 'inline-flex';
+        btnApply.disabled = false;
+      } else {
+        infoEl.innerHTML = `
+          <div><strong style="color:var(--green);">✓ 当前已是最新版本（v${esc(u.currentVersion)}）</strong></div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">检测来源：${sourceText}</div>
+        `;
+      }
+    }
+
     async function checkAppUpdate(force = false, silent = false) {
       const infoEl = document.getElementById('updateInfoBox');
       const logEl = document.getElementById('updateChangelogBox');
       const btnApply = document.getElementById('btnApplyUpdate');
+      const btnDefer = document.getElementById('btnDeferUpdate');
+      const btnClose = document.getElementById('btnCloseUpdate');
       const btnManual = document.getElementById('btnUpdateManualLink');
       const btnHeader = document.getElementById('btnCheckUpdate');
 
@@ -3213,7 +3283,9 @@
         infoEl.textContent = '正在从更新服务器检测最新版本...';
         logEl.style.display = 'none';
         btnApply.style.display = 'none';
+        btnDefer.style.display = 'none';
         btnManual.style.display = 'none';
+        btnClose.style.display = 'inline-flex';
       }
 
       try {
@@ -3228,36 +3300,17 @@
           btnHeader.textContent = '检查更新';
         }
 
-        if (silent) return;
-
-        if (u.source === 'unavailable') {
-          infoEl.innerHTML = `<span style="color:var(--red);">检查更新失败：</span>${esc(u.error || '无法连接更新服务器')}`;
+        if (silent) {
+          let deferredVer = null;
+          try { deferredVer = sessionStorage.getItem('mc_tm_deferred_update_ver'); } catch { }
+          if (u.hasUpdate && u.latestVersion && deferredVer !== u.latestVersion && !document.querySelector('.modal-backdrop.open')) {
+            renderUpdateModalContent(u);
+            openModal('updateModal');
+          }
           return;
         }
 
-        const sourceText = u.source.includes('layudown.cn') ? '官方国内加速源 (app.layudown.cn)' : esc(u.source);
-        if (u.hasUpdate) {
-          const sizeStr = u.sizeBytes ? ` · 安装包 ${fmtSize(u.sizeBytes)}` : '';
-          infoEl.innerHTML = `
-            <div><strong>发现新版本：v${esc(u.latestVersion)}</strong>（当前：v${esc(u.currentVersion)}${sizeStr}）</div>
-            <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">更新来源：${sourceText}</div>
-          `;
-          if (u.changelog) {
-            logEl.textContent = u.changelog;
-            logEl.style.display = 'block';
-          }
-          if (u.downloadUrl) {
-            btnManual.href = u.downloadUrl;
-            btnManual.style.display = 'inline-flex';
-          }
-          btnApply.style.display = 'inline-flex';
-          btnApply.disabled = false;
-        } else {
-          infoEl.innerHTML = `
-            <div><strong style="color:var(--green);">✓ 当前已是最新版本（v${esc(u.currentVersion)}）</strong></div>
-            <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">检测来源：${sourceText}</div>
-          `;
-        }
+        renderUpdateModalContent(u);
       } catch {
         if (!silent) {
           infoEl.innerHTML = '<span style="color:var(--red);">检查更新失败，请检查网络连接</span>';
@@ -3267,8 +3320,10 @@
 
     async function startAppUpdate() {
       const btnApply = document.getElementById('btnApplyUpdate');
+      const btnDefer = document.getElementById('btnDeferUpdate');
       const wrap = document.getElementById('updateProgressWrap');
       btnApply.disabled = true;
+      btnDefer.disabled = true;
       wrap.style.display = 'block';
 
       const res = await fetch('/api/update/apply', { method: 'POST' });
@@ -3276,6 +3331,7 @@
       if (!res.ok) {
         showToast(data.error || '无法启动更新');
         btnApply.disabled = false;
+        btnDefer.disabled = false;
         return;
       }
 
@@ -3295,13 +3351,14 @@
             clearInterval(updatePollTimer);
             updatePollTimer = null;
             btnApply.disabled = false;
+            btnDefer.disabled = false;
             showToast(st.error || '更新失败');
           } else if (st.status === 'restarting') {
             clearInterval(updatePollTimer);
             updatePollTimer = null;
             if (pollTimer) clearInterval(pollTimer);
             if (metricsTimer) clearInterval(metricsTimer);
-            document.getElementById('updateInfoBox').innerHTML = '<strong style="color:var(--green);">更新校验通过，程序正在自动重启并打开新版本页面，请稍候...</strong>';
+            document.getElementById('updateInfoBox').innerHTML = '<strong style="color:var(--green);">更新校验通过，程序正在自动同步副本并重启打开新版本页面，请稍候...</strong>';
           }
         } catch { }
       }, 300);
